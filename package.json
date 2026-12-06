@@ -3,11 +3,12 @@
   "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "CDU Airflow CFD — จำลองลมร้อนวนกลับของคอยล์ร้อน VRV ในเบราว์เซอร์",
+  "description": "Airflow CFD — Outdoor: ลมร้อนวนกลับของคอยล์ร้อน VRV · Indoor: ความเร็วลม อุณหภูมิ PM2.5 CO2 ภายในห้อง — ในเบราว์เซอร์",
   "scripts": {
     "build": "node tools/build.mjs",
     "build:wasm": "node tools/build-wasm.mjs",
     "test": "node tools/selftest.mjs",
+    "test:indoor": "node tools/indoor-selftest.mjs",
     "serve": "node tools/serve.mjs"
   },
   "devDependencies": {
