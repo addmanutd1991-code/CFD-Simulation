@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Indoor Air CFD</title>
+<script>(function () { try { var t = localStorage.getItem('cfd-theme'); var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches); document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark'); } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); } })();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="src/indoor/indoor.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M3 10.5L12 4l9 6.5"/><path d="M5.5 9v10.5h13V9"/><path d="M8.5 13.5h7M8.5 16.5h5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 4l5.2 14 2.1-5.7L18 10.2z"/></symbol>
+  <symbol id="i-wall" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="7" rx="2"/><path d="M6 13l-1 4M10 13l-.5 4M14 13l.5 4M18 13l1 4"/></symbol>
+  <symbol id="i-cassette" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1.5"/><rect x="9" y="9" width="6" height="6"/><path d="M7 7h10M7 17h10M7 7v10M17 7v10" stroke-dasharray="1.5 1.5"/></symbol>
+  <symbol id="i-ceiling" viewBox="0 0 24 24"><path d="M3 4h18"/><rect x="4" y="6" width="16" height="6" rx="1.2"/><path d="M8 12l-2 5M12 12v5M16 12l2 5"/></symbol>
+  <symbol id="i-duct" viewBox="0 0 24 24"><path d="M3 5h18"/><rect x="7" y="7" width="10" height="4" rx="1"/><path d="M3 9h4M17 9h4M5 9v4M19 9v4"/><rect x="3" y="13" width="4" height="2"/><rect x="17" y="13" width="4" height="2"/><path d="M4 16l-1 3M6 16l1 3M18 16l-1 3M20 16l1 3"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.5"/><path d="M8 21v-6.5a4 4 0 0 1 8 0V21M8 21h8"/></symbol>
+  <symbol id="i-source" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M9 8c0-1.5 1.5-1.5 1.5-3M13 8c0-1.5 1.5-1.5 1.5-3"/></symbol>
+  <symbol id="i-block" viewBox="0 0 24 24"><path d="M4 9h16v3H4zM6 12v7M18 12v7"/></symbol>
+  <symbol id="i-opening" viewBox="0 0 24 24"><path d="M4 20V4h16v16"/><path d="M9 20V9h6v11"/><path d="M2 20h20"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15h-.5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 3.5V9h-5.5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6L4.5 10.5 9 15"/><path d="M4.5 10.5H14a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 6l4.5 4.5L15 15"/><path d="M19.5 10.5H10a5 5 0 0 0 0 10h3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-10z"/><path d="M14 3.5v5h5M12 11.5v6M9 14.5h6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3.5 7.5v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2H12l-2-2.5H5.5a2 2 0 0 0-2 2z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3.5h11l3.5 3.5v12a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5z"/><path d="M7.5 3.5v5h8v-5M7.5 20.5v-6h9v6"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="1"/><path d="M3.5 12h8v8.5M11.5 3.5V8"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M7.5 15l3.5-4 3 2.5 5-6.5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2 2 0 0 1 6 3.5h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20.5a2 2 0 0 0 2 2h13v-4"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></symbol>
+  <symbol id="i-csv" viewBox="0 0 24 24"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-10z"/><path d="M14 3.5v5h5M8.5 13h7M8.5 16.5h7M12 11v8"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <header class="appbar">
+    <a class="home-link" id="home-link" href="launcher.html" title="กลับไปหน้าเลือกโหมด Indoor / Outdoor" data-en-title="Back to the Indoor / Outdoor mode selection"><svg class="ic sm"><use href="#i-home"/></svg><span data-en="Modes">เลือกโหมด</span></a>
+    <div class="brand">
+      <span class="logo"><svg class="ic"><use href="#i-logo"/></svg></span>
+      <h1>Indoor Air CFD</h1>
+      <span class="mode-badge">INDOOR</span>
+    </div>
+    <span class="bar-sep"></span>
+    <input id="proj-name" class="proj-name" spellcheck="false" title="ชื่อโปรเจกต์" data-en-title="Project name">
+    <div class="menu-wrap">
+      <button class="quiet" data-menu="menu-file"><span data-en="File">ไฟล์</span><svg class="ic sm"><use href="#i-chev"/></svg></button>
+      <div class="menu" id="menu-file" hidden>
+        <button class="mi" id="btn-new"><svg class="ic"><use href="#i-new"/></svg><span data-en="New room">ห้องใหม่</span></button>
+        <button class="mi" id="btn-open"><svg class="ic"><use href="#i-open"/></svg><span data-en="Open Indoor project (.json)">เปิดโปรเจกต์ Indoor (.json)</span></button>
+        <button class="mi" id="btn-save"><svg class="ic"><use href="#i-save"/></svg><span data-en="Save project (.json)">บันทึกโปรเจกต์ (.json)</span></button>
+        <div class="menu-h" data-en="Examples">ตัวอย่างสำเร็จรูป</div>
+        <div id="preset-list"></div>
+      </div>
+    </div>
+    <input type="file" id="file-open" accept=".json,application/json" hidden>
+    <button id="btn-undo" class="quiet" title="เลิกทำ (Ctrl+Z)" data-en-title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
+    <button id="btn-redo" class="quiet" title="ทำซ้ำ (Ctrl+Y)" data-en-title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
+
+    <nav class="tabs">
+      <button class="tab on" data-page="model"><svg class="ic"><use href="#i-cube"/></svg><span data-en="Model">แบบจำลอง</span></button>
+      <button class="tab" data-page="results" id="tab-results" disabled><svg class="ic"><use href="#i-chart"/></svg><span data-en="Results">ผลลัพธ์</span></button>
+      <button class="tab" data-page="guide"><svg class="ic"><use href="#i-book"/></svg><span data-en="Guide">คู่มือ</span></button>
+    </nav>
+    <span class="spacer"></span>
+    <div class="menu-wrap">
+      <button class="quiet" data-menu="menu-prefs"><svg class="ic"><use href="#i-globe"/></svg><span id="lang-chip">TH</span></button>
+      <div class="menu menu-end" id="menu-prefs" hidden style="min-width:220px">
+        <div class="menu-h" data-en="Language">ภาษา / Language</div>
+        <div class="seg seg-fill" id="seg-lang"><button data-v="th">ไทย</button><button data-v="en">English</button></div>
+        <div class="menu-h" data-en="Theme">ธีม</div>
+        <div class="seg seg-fill" id="seg-theme"><button data-v="system" data-en="System">ตามระบบ</button><button data-v="light" data-en="Light">สว่าง</button><button data-v="dark" data-en="Dark">มืด</button></div>
+      </div>
+    </div>
+    <button class="btn primary" id="btn-run"><svg class="ic"><use href="#i-play"/></svg><span data-en="Simulate">คำนวณ</span></button>
+    <button class="btn danger" id="btn-stop" hidden><svg class="ic"><use href="#i-stop"/></svg><span data-en="Stop">หยุด</span></button>
+  </header>
+
+  <div class="work">
+    <aside class="tools" id="tools">
+      <button class="tool on" data-tool="select" title="เลือก / ลาก (V)" data-en-title="Select / drag (V)"><svg class="ic"><use href="#i-select"/></svg></button>
+      <div class="tool-sep"></div>
+      <button class="tool" data-add="unit:wall" title="เครื่องติดผนัง (Wall type)" data-en-title="Wall type unit"><svg class="ic"><use href="#i-wall"/></svg><span class="tag">W</span></button>
+      <button class="tool" data-add="unit:cassette" title="เครื่องฝังฝ้า 4 ทิศ (Cassette type)" data-en-title="Cassette type unit"><svg class="ic"><use href="#i-cassette"/></svg><span class="tag">C</span></button>
+      <button class="tool" data-add="unit:ceiling" title="เครื่องแขวนใต้ฝ้า (Ceiling suspended)" data-en-title="Ceiling suspended unit"><svg class="ic"><use href="#i-ceiling"/></svg><span class="tag">S</span></button>
+      <button class="tool" data-add="unit:duct" title="เครื่องต่อท่อลม (Duct type)" data-en-title="Duct type unit"><svg class="ic"><use href="#i-duct"/></svg><span class="tag">D</span></button>
+      <div class="tool-sep"></div>
+      <button class="tool" data-add="person" title="คน (ความร้อน + CO2)" data-en-title="Person (heat + CO2)"><svg class="ic"><use href="#i-person"/></svg></button>
+      <button class="tool" data-add="source" title="แหล่งความร้อน / PM2.5 / CO2" data-en-title="Heat / PM2.5 / CO2 source"><svg class="ic"><use href="#i-source"/></svg></button>
+      <button class="tool" data-add="block" title="เฟอร์นิเจอร์ / สิ่งกีดขวาง" data-en-title="Furniture / obstacle"><svg class="ic"><use href="#i-block"/></svg></button>
+      <button class="tool" data-add="opening" title="ช่องเปิด / Fresh air / ดูดอากาศทิ้ง" data-en-title="Opening / fresh air / exhaust"><svg class="ic"><use href="#i-opening"/></svg></button>
+      <div class="tool-sep"></div>
+      <button class="tool" id="btn-dup" title="ทำสำเนา (Ctrl+D)" data-en-title="Duplicate (Ctrl+D)"><svg class="ic"><use href="#i-copy"/></svg></button>
+      <button class="tool" id="btn-rot" title="หมุน 90° (R)" data-en-title="Rotate 90° (R)"><svg class="ic"><use href="#i-rotate"/></svg></button>
+      <button class="tool" id="btn-del" title="ลบ (Delete)" data-en-title="Delete (Del)"><svg class="ic"><use href="#i-trash"/></svg></button>
+    </aside>
+
+    <main class="stage" id="stage">
+      <canvas class="plan" id="plan"></canvas>
+      <div class="three" id="three" hidden></div>
+      <div class="vbar">
+        <div class="glass">
+          <div class="seg" id="seg-view"><button data-v="2d" class="on"><svg class="ic sm"><use href="#i-plan"/></svg> 2D</button><button data-v="3d"><svg class="ic sm"><use href="#i-cube"/></svg> 3D</button></div>
+        </div>
+        <div class="glass" id="res-ctl" hidden>
+          <label><span data-en="Show">แสดง</span>
+            <select id="sel-field">
+              <option value="V" data-en="Air velocity">ความเร็วลม</option>
+              <option value="T" data-en="Air temperature">อุณหภูมิอากาศ</option>
+              <option value="C" data-en="CO2">CO2</option>
+              <option value="P" data-en="PM2.5">PM2.5</option>
+            </select>
+          </label>
+          <label><span data-en="Plane">ระนาบ</span>
+            <select id="sel-plane">
+              <option value="y" data-en="Horizontal (plan)">แนวนอน (แปลน)</option>
+              <option value="x" data-en="Vertical along Z">แนวตั้ง ตัดแกน X</option>
+              <option value="z" data-en="Vertical along X">แนวตั้ง ตัดแกน Z</option>
+            </select>
+          </label>
+          <input type="range" id="rng-pos" min="0" max="1" step="0.01">
+          <span class="mono small" id="pos-val"></span>
+          <label><input type="checkbox" id="chk-arrows" checked><span data-en="Arrows">ลูกศร</span></label>
+        </div>
+        <span class="spacer"></span>
+        <div class="glass"><button class="quiet" id="btn-capture" title="บันทึกภาพ (PNG)" data-en-title="Save image (PNG)"><svg class="ic sm"><use href="#i-camera"/></svg></button></div>
+      </div>
+      <div class="legend glass" id="legend" hidden>
+        <div class="lg-t"><span id="lg-name"></span><span id="lg-unit" class="mono"></span></div>
+        <div class="lg-bar" id="lg-bar"></div>
+        <div class="lg-s" id="lg-scale"></div>
+      </div>
+      <div class="probe glass" id="probe" hidden></div>
+      <div class="hint glass" id="hint"></div>
+      <div class="run-box glass" id="run-box" hidden>
+        <b id="run-title"></b>
+        <div class="bar"><i id="run-bar"></i></div>
+        <div id="run-text" class="mono small"></div>
+      </div>
+      <div class="doc" id="guide" hidden></div>
+    </main>
+
+    <aside class="side">
+      <div class="side-tabs" id="side-tabs">
+        <button data-side="obj" class="on" data-en="Properties">คุณสมบัติ</button>
+        <button data-side="room" data-en="Room & outdoor">ห้อง & ภายนอก</button>
+        <button data-side="sim" data-en="Simulation">การคำนวณ</button>
+        <button data-side="res" id="side-res" hidden data-en="Results">ผลลัพธ์</button>
+      </div>
+      <div class="side-body" id="side-body"></div>
+    </aside>
+  </div>
+
+  <footer class="statusbar" id="status"></footer>
+</div>
+
+<script type="module" src="src/indoor/app.js"></script>
+</body>
+</html>

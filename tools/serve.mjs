@@ -37,7 +37,9 @@ createServer(async (req, res) => {
     res.end(err.code === 403 ? 'forbidden' : 'not found');
   }
 }).listen(port, '127.0.0.1', () => {
-  console.log(`CDU Airflow CFD  →  http://localhost:${port}/                          (โหมดพัฒนา)`);
-  console.log(`                    http://localhost:${port}/dist/cdu-airflow-cfd.html  (ไฟล์รวมชิ้นเดียว)`);
+  console.log(`เลือกโหมด         →  http://localhost:${port}/launcher.html            (โหมดพัฒนา)`);
+  console.log(`Outdoor (CDU)     →  http://localhost:${port}/                          (โหมดพัฒนา)`);
+  console.log(`Indoor            →  http://localhost:${port}/indoor.html               (โหมดพัฒนา)`);
+  console.log(`ไฟล์รวมชิ้นเดียว   →  http://localhost:${port}/dist/index.html`);
   console.log('กด Ctrl+C เพื่อหยุด');
 });

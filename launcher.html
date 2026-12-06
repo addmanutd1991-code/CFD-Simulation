@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Airflow CFD — เลือกโหมด</title>
+<script>(function () { try { var t = localStorage.getItem('cfd-theme'); var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches); document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark'); } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); } })();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+  :root { --bg: #0a1117; --panel: #111b24; --line: #1e2e3b; --hover: #3b5a70; --text: #dbe6ed; --muted: #8299aa; --out: #4fc3f7; --in: #3fbf7f; color-scheme: dark; }
+  :root[data-theme="light"] { --bg: #edf1f4; --panel: #fff; --line: #dae2e9; --hover: #94a7b7; --text: #17242e; --muted: #627484; --out: #0b84c4; --in: #17854f; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 15px/1.55 "IBM Plex Sans Thai", "Noto Sans Thai", "Leelawadee UI", Tahoma, system-ui, sans-serif; padding: 32px 16px; }
+  main { width: min(920px, 100%); }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 26px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  a.card { display: flex; flex-direction: column; gap: 10px; padding: 22px 22px 20px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line);
+    color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; position: relative; overflow: hidden; }
+  a.card:hover { border-color: var(--hover); transform: translateY(-2px); }
+  a.card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--c); }
+  .badge { align-self: flex-start; font: 600 11px/1 "IBM Plex Mono", monospace; letter-spacing: .7px; padding: 5px 8px; border-radius: 5px; color: #fff; background: var(--c); }
+  .card h2 { margin: 0; font-size: 20px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+  .go { margin-top: auto; padding-top: 8px; font-weight: 600; color: var(--c); }
+  svg { width: 46px; height: 46px; fill: none; stroke: var(--c); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .lang { position: fixed; top: 14px; right: 16px; display: flex; gap: 4px; }
+  .lang button { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 13px; }
+  .lang button.on { color: var(--text); border-color: var(--hover); }
+  html[lang="th"] [data-l="en"], html[lang="en"] [data-l="th"] { display: none; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="lang"><button data-v="th">ไทย</button><button data-v="en">English</button></div>
+<main>
+  <h1><span data-l="th">Airflow CFD — เลือกโหมดการจำลอง</span><span data-l="en">Airflow CFD — choose a simulation mode</span></h1>
+  <p class="sub"><span data-l="th">สองโหมดแยกกันอย่างสมบูรณ์ — แบบจำลอง ไฟล์โปรเจกต์ และตัวคำนวณของแต่ละโหมดไม่ปนกัน</span><span data-l="en">The two modes are fully separate — each has its own model, project files and solver.</span></p>
+  <div class="grid">
+    <a class="card" id="go-outdoor" href="index.html" style="--c: var(--out)">
+      <svg viewBox="0 0 48 48"><rect x="6" y="12" width="36" height="24" rx="3"/><circle cx="18" cy="24" r="7"/><path d="M18 17v14M11 24h14M30 19h7M30 24h7M30 29h7M10 36v4M38 36v4"/></svg>
+      <span class="badge">OUTDOOR</span>
+      <h2><span data-l="th">คอยล์ร้อน (CDU) ภายนอกอาคาร</span><span data-l="en">Outdoor condensing units (CDU)</span></h2>
+      <p><span data-l="th">CDU Airflow CFD — ลานวางเครื่อง Daikin VRV / Split</span><span data-l="en">CDU Airflow CFD — Daikin VRV / Split plant yards</span></p>
+      <ul>
+        <li data-l="th">ลมร้อนวนกลับ (recirculation)</li><li data-l="en">Hot-air recirculation</li>
+        <li data-l="th">อุณหภูมิลมเข้าคอยล์รายเครื่อง และผลต่อ capacity</li><li data-l="en">Coil inlet temperature per unit and capacity impact</li>
+        <li data-l="th">ผนัง louver, Hood, ลมภายนอก</li><li data-l="en">Louver walls, hoods, wind</li>
+      </ul>
+      <span class="go"><span data-l="th">เปิดโหมด Outdoor →</span><span data-l="en">Open Outdoor mode →</span></span>
+    </a>
+    <a class="card" id="go-indoor" href="indoor.html" style="--c: var(--in)">
+      <svg viewBox="0 0 48 48"><path d="M6 21L24 8l18 13"/><path d="M11 18v22h26V18"/><rect x="16" y="20" width="16" height="5" rx="1.5"/><path d="M19 25l-2 5M24 25v5M29 25l2 5"/></svg>
+      <span class="badge">INDOOR</span>
+      <h2><span data-l="th">อากาศภายในห้อง (Indoor unit)</span><span data-l="en">Indoor air (indoor units)</span></h2>
+      <p><span data-l="th">Indoor Air CFD — Wall · Cassette · Ceiling suspended · Duct type</span><span data-l="en">Indoor Air CFD — wall · cassette · ceiling suspended · duct type</span></p>
+      <ul>
+        <li data-l="th">ความเร็วลม (Air velocity)</li><li data-l="en">Air velocity</li>
+        <li data-l="th">อุณหภูมิอากาศ (Air temperature)</li><li data-l="en">Air temperature</li>
+        <li>PM2.5 · CO2</li>
+      </ul>
+      <span class="go"><span data-l="th">เปิดโหมด Indoor →</span><span data-l="en">Open Indoor mode →</span></span>
+    </a>
+  </div>
+</main>
+<script>
+(function () {
+  var KEY = 'cfd-lang', lang;
+  try { lang = localStorage.getItem(KEY); } catch (e) { /* ถูกบล็อก */ }
+  if (lang !== 'th' && lang !== 'en') lang = /^th/i.test(navigator.language || 'th') ? 'th' : 'en';
+  function apply() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('.lang button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === lang); });
+  }
+  document.querySelectorAll('.lang button').forEach(function (b) {
+    b.onclick = function () { lang = b.dataset.v; try { localStorage.setItem(KEY, lang); } catch (e) { /* ถูกบล็อก */ } apply(); };
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

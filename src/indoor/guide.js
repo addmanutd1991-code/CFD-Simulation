@@ -1,0 +1,98 @@
+/* guide.js — คู่มือโหมด Indoor (สองภาษา) */
+import { L } from '../i18n.js';
+
+export function guideHTML() {
+  return L(`
+<h2>Indoor Air CFD — จำลองอากาศภายในห้อง</h2>
+<p>โหมด Indoor แยกจากโหมด Outdoor (CDU Airflow CFD) ทั้งหมด: แบบจำลอง ไฟล์โปรเจกต์ (<code>.indoor.json</code>) ที่เก็บในเบราว์เซอร์ และตัวคำนวณเป็นของตัวเอง
+ผลที่ได้ 4 ตัวแปร: <b>ความเร็วลม</b> · <b>อุณหภูมิอากาศ</b> · <b>PM2.5</b> · <b>CO2</b></p>
+
+<h3>ขั้นตอนใช้งาน</h3>
+<ol>
+<li>แท็บ <b>ห้อง & ภายนอก</b>: ขนาดห้อง ภาระความร้อนผ่านผนัง/ไฟ อากาศภายนอก (อุณหภูมิ CO2 PM2.5) ค่าเริ่มต้นในห้อง และเกณฑ์ประเมิน</li>
+<li>แถบซ้าย: เพิ่มเครื่องปรับอากาศ (W / C / S / D) คน แหล่งความร้อน/มลพิษ เฟอร์นิเจอร์ และช่องเปิด แล้วลากวางบนแปลน</li>
+<li>คลิกวัตถุเพื่อแก้ค่าในแท็บ <b>คุณสมบัติ</b> (รุ่น มุมลม setpoint ฟิลเตอร์ Fresh air …)</li>
+<li>กด <b>คำนวณ</b> — ขั้นที่ 1 ลม + อุณหภูมิ, ขั้นที่ 2 CO2 + PM2.5 (ปกติ 1–3 นาที)</li>
+<li>หน้า <b>ผลลัพธ์</b>: เลือกตัวแปรและระนาบตัด (แนวนอน/แนวตั้ง) ดูทั้ง 2D และ 3D เลื่อนเมาส์อ่านค่า ส่งออกสรุปเป็น CSV</li>
+</ol>
+
+<h3>ประเภทเครื่อง</h3>
+<table>
+<tr><th>ประเภท</th><th>ลมจ่าย</th><th>ลมกลับ</th></tr>
+<tr><td>W — ติดผนัง (Wall type)</td><td>ใต้/หน้าเครื่อง ตามมุมบานสวิง</td><td>ด้านบนเครื่อง</td></tr>
+<tr><td>C — ฝังฝ้า 4 ทิศ (Cassette)</td><td>ช่องลม 4 ด้านของหน้ากาก ออกตามมุมที่ตั้ง</td><td>หน้ากากกลางเครื่อง</td></tr>
+<tr><td>S — แขวนใต้ฝ้า (Ceiling suspended)</td><td>หน้าเครื่อง</td><td>ใต้เครื่องด้านหลัง</td></tr>
+<tr><td>D — ต่อท่อลม (Duct)</td><td>หัวจ่ายบนฝ้า (วางได้หลายหัว กระจายลม 4 ทิศ)</td><td>หน้ากากลมกลับบนฝ้า · เติม Fresh air ได้</td></tr>
+</table>
+<p>รุ่นในคลังตอนนี้เป็น <b>รุ่นทั่วไป (Generic)</b> ตามขนาด BTU — แก้อัตราลมและความสามารถทำความเย็นรายเครื่องได้ รายละเอียดรุ่นจริงจะเพิ่มในคลังภายหลัง</p>
+
+<h3>แหล่งต่าง ๆ</h3>
+<ul>
+<li><b>คน</b>: ความร้อนสัมผัสและ CO2 ตามกิจกรรม (ASHRAE) — ความร้อนรอบตัว CO2 รอบศีรษะ</li>
+<li><b>แหล่งความร้อน/มลพิษ</b>: กำหนด W, PM2.5 (mg/h), CO2 (L/h) เช่น คอมพิวเตอร์ เครื่องพิมพ์ เตา</li>
+<li><b>ช่องเปิด</b>: ช่องเปิด/ใต้ประตู (ความดันบรรยากาศ — อากาศภายนอกไหลเข้าออกตามความดันและแรงลอยตัว), พัดลมเติมอากาศพร้อมฟิลเตอร์, พัดลมดูดอากาศทิ้ง</li>
+<li><b>ฟิลเตอร์ที่เครื่อง</b>: ลดค่า PM2.5 ของลมที่ผ่านคอยล์ตามประสิทธิภาพ (%)</li>
+</ul>
+
+<h3>วิธีคำนวณ</h3>
+<p><b>ขั้นที่ 1</b> — Navier–Stokes แบบอัดตัวไม่ได้ + Boussinesq บนกริด staggered, ความเร็ว Semi-Lagrangian, ความหนืดปั่นป่วน Smagorinsky,
+ความดันแก้ด้วย Conjugate Gradient (MIC(0)) ให้สมดุลมวลถูกต้องทั้งห้อง, อุณหภูมิ Finite volume แบบอนุรักษ์ เครื่องปรับอากาศคุมด้วยเทอร์โมสตัทที่ลมกลับ
+(แถบสัดส่วน 1 K) จำกัดด้วยความเย็นสัมผัส = kW × SHR · คำนวณจนค่าเฉลี่ยในโซนผู้อยู่อาศัยนิ่ง แล้วเก็บสนามลมเฉลี่ยตามเวลา</p>
+<p><b>ขั้นที่ 2</b> — CO2 และ PM2.5 บนสนามลมเฉลี่ย ด้วย Finite volume แบบ implicit (ก้าวเวลาเป็นนาทีได้) คำนวณสภาวะคงตัว หรือตามระยะเวลาใช้งานห้อง
+พร้อมแก้สมดุลมวลรวมทุกรอบ — ผลตรวจกับสมการแบบผสมสมบูรณ์ (well-mixed) ในแท็บผลลัพธ์</p>
+
+<h3>ข้อจำกัด</h3>
+<ul>
+<li>ไม่คำนวณความชื้น/ภาระความร้อนแฝง (ใช้ SHR แทน) และการแผ่รังสีระหว่างผิว</li>
+<li>ผนังห้องเป็นอะเดียแบติก — ความร้อนผ่านผนังใส่เป็นภาระรวม (W) กระจายบนผิว</li>
+<li>กริดหยาบ (10–25 ซม.) ไม่เห็นรายละเอียดเจ็ทใกล้หน้ากากลม ผลใกล้เครื่องเป็นค่าประมาณ ใช้เปรียบเทียบทางเลือกการวางเครื่องเป็นหลัก</li>
+<li>CO2 / PM2.5 ถือว่าไม่มีผลต่อการไหล · PM2.5 ตกสะสมแบบอัตราคงที่ (1/h)</li>
+</ul>
+`, `
+<h2>Indoor Air CFD — indoor air simulation</h2>
+<p>The Indoor mode is fully separate from the Outdoor mode (CDU Airflow CFD): its own model, project files (<code>.indoor.json</code>), browser storage and solver.
+It reports four variables: <b>air velocity</b> · <b>air temperature</b> · <b>PM2.5</b> · <b>CO2</b>.</p>
+
+<h3>Workflow</h3>
+<ol>
+<li><b>Room & outdoor</b> tab: room size, envelope/lighting loads, outdoor air (temperature, CO2, PM2.5), initial indoor values and limits</li>
+<li>Left toolbar: add indoor units (W / C / S / D), people, heat/pollutant sources, furniture and openings, then drag them on the plan</li>
+<li>Click an object to edit it in <b>Properties</b> (model, discharge angle, setpoint, filter, fresh air …)</li>
+<li>Press <b>Simulate</b> — stage 1 airflow + temperature, stage 2 CO2 + PM2.5 (usually 1–3 minutes)</li>
+<li><b>Results</b>: choose the variable and cutting plane (horizontal/vertical) in 2D or 3D, hover to read values, export a CSV summary</li>
+</ol>
+
+<h3>Unit types</h3>
+<table>
+<tr><th>Type</th><th>Supply</th><th>Return</th></tr>
+<tr><td>W — Wall type</td><td>Under/front of the unit, at the louver angle</td><td>Top of the unit</td></tr>
+<tr><td>C — Cassette (4-way)</td><td>Four slots around the panel, at the set angle</td><td>Centre grille</td></tr>
+<tr><td>S — Ceiling suspended</td><td>Front of the unit</td><td>Underside, rear half</td></tr>
+<tr><td>D — Duct (concealed)</td><td>Ceiling diffusers (several, 4-way spread)</td><td>Ceiling return grille · optional fresh air</td></tr>
+</table>
+<p>The catalogue currently holds <b>generic models</b> by BTU size — airflow and capacity can be overridden per unit. Real model data will be added to the catalogue later.</p>
+
+<h3>Sources</h3>
+<ul>
+<li><b>People</b>: sensible heat and CO2 by activity (ASHRAE) — heat around the body, CO2 around the head</li>
+<li><b>Heat / pollutant sources</b>: W, PM2.5 (mg/h), CO2 (L/h), e.g. PCs, printers, stoves</li>
+<li><b>Openings</b>: open/door gap (atmospheric pressure — outdoor air moves in and out by pressure and buoyancy), fresh-air fan with filter, exhaust fan</li>
+<li><b>Unit filter</b>: removes the given fraction (%) of PM2.5 from the air passing the coil</li>
+</ul>
+
+<h3>Method</h3>
+<p><b>Stage 1</b> — incompressible Navier–Stokes + Boussinesq on a staggered grid, semi-Lagrangian velocity, Smagorinsky turbulence,
+pressure by Conjugate Gradient (MIC(0)) so the room mass balance is exact, conservative finite-volume temperature. Each unit is thermostat-controlled on its return air
+(1 K proportional band) and limited to sensible capacity = kW × SHR. The run continues until the occupied-zone averages settle; the time-averaged flow is kept.</p>
+<p><b>Stage 2</b> — CO2 and PM2.5 on the averaged flow with an implicit finite-volume scheme (minute-long time steps), either at steady state or over the occupancy period,
+with a whole-room mass correction every sweep — compared against the well-mixed equations in the Results tab.</p>
+
+<h3>Limitations</h3>
+<ul>
+<li>No humidity/latent load (SHR is used instead) and no surface radiation</li>
+<li>Room walls are adiabatic — envelope heat is a total load (W) spread over the surfaces</li>
+<li>Coarse grids (10–25 cm) cannot resolve the jets right at the grilles; values near units are approximate — best used to compare layout options</li>
+<li>CO2 / PM2.5 are passive (no effect on the flow) · PM2.5 deposition is a constant rate (1/h)</li>
+</ul>
+`);
+}
