@@ -379,8 +379,10 @@ CDU Sky Air Premium RZF-DV2S/DY2S + RZFS38DY2S (Specification EDTH282362) แล
 ทดสอบแล้วลำลมร้อนเอียง 38–43° จากแนวตั้งฉากหน้าเครื่อง (เซลล์ 0.1 ม.) · ปากลมต้องกว้างอย่างน้อย 2 เซลล์
 เครื่อง Split มีขนาดเล็ก (ลึก 244 มม.) ควรใช้เซลล์ ≤ 0.1 ม.
 VRV 6A: capacity / กำลังไฟเทียบอุณหภูมิลมเข้าคอยล์ร้อนใช้ตาราง Cooling Capacity ของ Daikin (RXQ8B – RXQ60B, อากาศภายนอก 10 – 52 °CDB,
-คอยล์เย็น 19 °CWB) แยกตาม Combination ratio 10 – 130 % — ค่าเริ่มต้น 100 %; กำหนดรายเครื่องได้ในแผงคุณสมบัติ (ติ๊ก “กำหนด Combination ratio”
-จึงแสดงช่องกรอกและตาราง capacity เทียบ T ลมเข้า) · ค่าระหว่างจุดตารางเทียบเส้นตรง · ชุดผสมที่เกิน 60 HP (62 – 78 HP) ใช้ตารางของแต่ละโมดูล ·
+คอยล์เย็น 14 / 16 / 18 / 19 / 20 / 22 / 24 °CWB) แยกตาม Combination ratio 10 – 130 % — ค่าเริ่มต้น 100 % · 19 °CWB (สภาวะพิกัด);
+กำหนดรายเครื่องได้ในแผงคุณสมบัติ (ติ๊ก “กำหนด Combination ratio / °CWB คอยล์เย็น” จึงแสดงช่องกรอก ตัวเลือก °CWB ลมเข้าคอยล์เย็น
+และตาราง capacity เทียบ T ลมเข้า) · kW พิกัดยังอ้างอิง 100 % / 19 °CWB / 35 °C · สร้างตารางใหม่จาก PDF ด้วย
+`python3 tools/gen-vrv6a-capacity.py <PDF>` · ค่าระหว่างจุดตารางเทียบเส้นตรง · ชุดผสมที่เกิน 60 HP (62 – 78 HP) ใช้ตารางของแต่ละโมดูล ·
 capacity % เทียบค่าที่ 35 °C ของ combination เดียวกัน · ความร้อนที่ระบายทิ้ง = TC + PI จากตาราง
 VRV IV S: ตาราง Cooling Capacity RXMQ4AVE, RXMQ5/6BVM (EDTRMT332049) — อากาศภายนอก 10 – 39 °CDB, คอยล์เย็น 19 °CWB, Capacity ratio 50 – 130 %
 VRV S Hi: ตาราง Cooling Capacity RSUQ7/8/9AYM (EDTRMT332104) — อากาศภายนอก 10 – 45 °CDB, คอยล์เย็น 19 °CWB, Capacity ratio 30 – 130 %
@@ -408,7 +410,7 @@ src/xlsx.js           เขียนไฟล์ .xlsx (ข้อความ �
 src/dxf.js            อ่านไฟล์ DXF เป็นเส้นสองมิติ (ฉากหลัง / แปลงเป็นผนัง อาคาร CDU)
 src/case-thumbs.js    ภาพย่อแบบจำลองของกรณีศึกษา (สร้างโดย tools/case-thumbs.cjs)
 src/models.js         ตารางรุ่น VRV และสมการสมรรถนะ
-src/vrv6a-capacity.js  ตาราง Cooling Capacity VRV 6A ตาม Combination ratio (สร้างจาก PDF ของ Daikin)
+src/vrv6a-capacity.js  ตาราง Cooling Capacity VRV 6A ตาม Combination ratio × °CWB คอยล์เย็น (สร้างจาก PDF ของ Daikin ด้วย tools/gen-vrv6a-capacity.py)
 src/vrvivs-capacity.js ตาราง Cooling Capacity VRV IV S ตาม Capacity ratio (สร้างจาก PDF ของ Daikin)
 src/vrvshi-capacity.js ตาราง Cooling Capacity VRV S Hi ตาม Capacity ratio (สร้างจาก PDF ของ Daikin)
 src/grid.js           เส้นกริดของโดเมน: สม่ำเสมอ / ปรับความละเอียดอัตโนมัติ

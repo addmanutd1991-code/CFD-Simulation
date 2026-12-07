@@ -81,7 +81,7 @@ export function makeObject(scene, type, input = {}) {
   const { id, name, type: _t, ...props } = input;
   const base = { id: Number.isFinite(id) ? id : nextId(scene), type, name: name || nextName(scene, type) };
   if (type === 'cdu') {
-    const o = { ...base, x: 0, z: 0, rot: 0, elev: 0.2, model: 'RXQ16BY1S', duct: 0, hoodType: 'straight', hoodDir: 'front', hoodOut: 0.4, deflect: 'none', airflow: null, combo: null, ...props };
+    const o = { ...base, x: 0, z: 0, rot: 0, elev: 0.2, model: 'RXQ16BY1S', duct: 0, hoodType: 'straight', hoodDir: 'front', hoodOut: 0.4, deflect: 'none', airflow: null, combo: null, wb: null, ...props };
     o.hoodOut = Math.max(0, Number(o.hoodOut) || 0);
     if (!['straight', 'elbow'].includes(o.hoodType)) o.hoodType = 'straight';
     if (!['front', 'back', 'left', 'right'].includes(o.hoodDir)) o.hoodDir = 'front';
