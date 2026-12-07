@@ -10,7 +10,7 @@ export function guideHTML() {
 <h3>ขั้นตอนใช้งาน</h3>
 <ol>
 <li>แท็บ <b>ห้อง & ภายนอก</b>: ขนาดห้อง ภาระความร้อนผ่านผนัง/ไฟ อากาศภายนอก (อุณหภูมิ CO2 PM2.5) ค่าเริ่มต้นในห้อง และเกณฑ์ประเมิน</li>
-<li>แถบซ้าย: เพิ่มเครื่องปรับอากาศ (W / C / S / D) คน แหล่งความร้อน/มลพิษ เฟอร์นิเจอร์ และช่องเปิด แล้วลากวางบนแปลน</li>
+<li>แถบซ้าย: เพิ่มเครื่องปรับอากาศ (W / C / C1 / S / D) คน แหล่งความร้อน/มลพิษ เฟอร์นิเจอร์ และช่องเปิด แล้วลากวางบนแปลน</li>
 <li>คลิกวัตถุเพื่อแก้ค่าในแท็บ <b>คุณสมบัติ</b> (รุ่น มุมลม setpoint ฟิลเตอร์ Fresh air …)</li>
 <li>กด <b>คำนวณ</b> — ขั้นที่ 1 ลม + อุณหภูมิ, ขั้นที่ 2 CO2 + PM2.5 (ปกติ 1–3 นาที)</li>
 <li>หน้า <b>ผลลัพธ์</b>: เลือกตัวแปรและระนาบตัด (แนวนอน/แนวตั้ง) ดูทั้ง 2D และ 3D เลื่อนเมาส์อ่านค่า ส่งออกสรุปเป็น CSV</li>
@@ -18,13 +18,17 @@ export function guideHTML() {
 
 <h3>ประเภทเครื่อง</h3>
 <table>
-<tr><th>ประเภท</th><th>ลมจ่าย</th><th>ลมกลับ</th></tr>
-<tr><td>W — ติดผนัง (Wall type)</td><td>ใต้/หน้าเครื่อง ตามมุมบานสวิง</td><td>ด้านบนเครื่อง</td></tr>
-<tr><td>C — ฝังฝ้า 4 ทิศ (Cassette)</td><td>ช่องลม 4 ด้านของหน้ากาก ออกตามมุมที่ตั้ง</td><td>หน้ากากกลางเครื่อง</td></tr>
-<tr><td>S — แขวนใต้ฝ้า (Ceiling suspended)</td><td>หน้าเครื่อง</td><td>ใต้เครื่องด้านหลัง</td></tr>
-<tr><td>D — ต่อท่อลม (Duct)</td><td>หัวจ่ายบนฝ้า (วางได้หลายหัว กระจายลม 4 ทิศ)</td><td>หน้ากากลมกลับบนฝ้า · เติม Fresh air ได้</td></tr>
+<tr><th>ประเภท · รุ่น Daikin</th><th>ลมจ่าย · มุมลมเย็น (ต่ำกว่าแนวนอน)</th><th>ลมกลับ</th></tr>
+<tr><td>W — ติดผนัง · FXAQ-BVM 2.2–11.2 kW</td><td>ใต้/หน้าเครื่อง · 15°–50° (ตามเอกสาร) ค่าเริ่มต้น 30° · ซ้าย-ขวา ±33°</td><td>ด้านบนเครื่อง</td></tr>
+<tr><td>C — ฝังฝ้าลมออกรอบทิศ · FXFQ-AVM 2.8–16 kW</td><td>ช่องลม 4 ด้านของหน้ากาก 950×950 · 0°–60° (ค่าอ้างอิง) ค่าเริ่มต้น 30°</td><td>หน้ากากกลางเครื่อง</td></tr>
+<tr><td>C1 — ฝังฝ้าลมออกทางเดียว · FXEQ-AV36 2.2–7.1 kW</td><td>ช่องเดียวด้านหน้าของหน้ากาก · 20°–70° (ตามเอกสาร) ค่าเริ่มต้น 40° · ซ้าย-ขวา ±45°</td><td>ครึ่งหลังของหน้ากาก</td></tr>
+<tr><td>S — แขวนใต้ฝ้า · FXHQ-AVMS 14.1–15.5 kW</td><td>หน้าเครื่อง · 0°–60° (ค่าอ้างอิง) ค่าเริ่มต้น 15°</td><td>ใต้เครื่องด้านหลัง</td></tr>
+<tr><td>D — ต่อท่อลม · FXVQ-N 14–56 kW (ตั้งพื้น)</td><td>หัวจ่ายบนฝ้า (วางได้หลายหัว กระจายลม 4 ทิศ) มุมตามหัวจ่าย</td><td>หน้ากากลมกลับบนฝ้า · เติม Fresh air ได้</td></tr>
 </table>
-<p>รุ่นในคลังตอนนี้เป็น <b>รุ่นทั่วไป (Generic)</b> ตามขนาด BTU — แก้อัตราลมและความสามารถทำความเย็นรายเครื่องได้ รายละเอียดรุ่นจริงจะเพิ่มในคลังภายหลัง</p>
+<p>คลังรุ่นเป็น <b>รุ่นจริง Daikin VRV</b> จาก Engineering Data: ขนาดตัวเครื่อง/หน้ากาก อัตราลมทุกระดับพัดลม ความเย็นรวมและสัมผัส (SHR) ตารางความเย็นตามอุณหภูมิลมเข้า
+ระดับเสียง น้ำหนัก แรงดันสถิตภายนอก ช่วงมุมลมจ่าย และเงื่อนไขความสูงฝ้า — ดูในแท็บ <b>คุณสมบัติ → ข้อมูลรุ่น</b> และแก้อัตราลม/kW/SHR รายเครื่องได้
+ช่องลมจ่ายเป็นขนาดประมาณจากแบบ Dimensions (ใช้หาความเร็วหน้าเครื่อง) · มุมของ FXFQ/FXHQ ไม่มีในเอกสาร ใช้ค่าอ้างอิงทั่วไป ควรตรวจกับ Daikin
+· รุ่นทั่วไป (Generic) ยังเลือกได้เพื่อเปิดโปรเจกต์เก่า</p>
 
 <h3>แหล่งต่าง ๆ</h3>
 <ul>
@@ -56,7 +60,7 @@ It reports four variables: <b>air velocity</b> · <b>air temperature</b> · <b>P
 <h3>Workflow</h3>
 <ol>
 <li><b>Room & outdoor</b> tab: room size, envelope/lighting loads, outdoor air (temperature, CO2, PM2.5), initial indoor values and limits</li>
-<li>Left toolbar: add indoor units (W / C / S / D), people, heat/pollutant sources, furniture and openings, then drag them on the plan</li>
+<li>Left toolbar: add indoor units (W / C / C1 / S / D), people, heat/pollutant sources, furniture and openings, then drag them on the plan</li>
 <li>Click an object to edit it in <b>Properties</b> (model, discharge angle, setpoint, filter, fresh air …)</li>
 <li>Press <b>Simulate</b> — stage 1 airflow + temperature, stage 2 CO2 + PM2.5 (usually 1–3 minutes)</li>
 <li><b>Results</b>: choose the variable and cutting plane (horizontal/vertical) in 2D or 3D, hover to read values, export a CSV summary</li>
@@ -64,13 +68,17 @@ It reports four variables: <b>air velocity</b> · <b>air temperature</b> · <b>P
 
 <h3>Unit types</h3>
 <table>
-<tr><th>Type</th><th>Supply</th><th>Return</th></tr>
-<tr><td>W — Wall type</td><td>Under/front of the unit, at the louver angle</td><td>Top of the unit</td></tr>
-<tr><td>C — Cassette (4-way)</td><td>Four slots around the panel, at the set angle</td><td>Centre grille</td></tr>
-<tr><td>S — Ceiling suspended</td><td>Front of the unit</td><td>Underside, rear half</td></tr>
-<tr><td>D — Duct (concealed)</td><td>Ceiling diffusers (several, 4-way spread)</td><td>Ceiling return grille · optional fresh air</td></tr>
+<tr><th>Type · Daikin model</th><th>Supply · cooling discharge angle (below horizontal)</th><th>Return</th></tr>
+<tr><td>W — Wall · FXAQ-BVM 2.2–11.2 kW</td><td>Under/front of the unit · 15°–50° (data book), default 30° · left-right ±33°</td><td>Top of the unit</td></tr>
+<tr><td>C — Round flow cassette · FXFQ-AVM 2.8–16 kW</td><td>Four slots around the 950×950 panel · 0°–60° (reference), default 30°</td><td>Centre grille</td></tr>
+<tr><td>C1 — Single flow cassette · FXEQ-AV36 2.2–7.1 kW</td><td>One front slot · 20°–70° (data book), default 40° · left-right ±45°</td><td>Rear half of the panel</td></tr>
+<tr><td>S — Ceiling suspended · FXHQ-AVMS 14.1–15.5 kW</td><td>Front of the unit · 0°–60° (reference), default 15°</td><td>Underside, rear half</td></tr>
+<tr><td>D — Duct · FXVQ-N 14–56 kW (floor standing)</td><td>Ceiling diffusers (several, 4-way spread), angle per diffuser</td><td>Ceiling return grille · optional fresh air</td></tr>
 </table>
-<p>The catalogue currently holds <b>generic models</b> by BTU size — airflow and capacity can be overridden per unit. Real model data will be added to the catalogue later.</p>
+<p>The catalogue holds <b>real Daikin VRV models</b> from their Engineering Data: unit/panel size, airflow at every fan step, total and sensible capacity (SHR),
+capacity vs. entering air temperature, sound level, mass, external static pressure, discharge-angle range and ceiling-height limits — see <b>Properties → Model data</b>;
+airflow/kW/SHR can still be overridden per unit. Outlet sizes are approximations from the dimension drawings (used for the outlet velocity) · FXFQ/FXHQ blade angles are not in the
+data books, so typical reference values are used — check with Daikin · Generic models remain selectable for older projects.</p>
 
 <h3>Sources</h3>
 <ul>

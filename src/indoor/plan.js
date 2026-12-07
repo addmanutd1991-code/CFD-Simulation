@@ -173,6 +173,17 @@ export function createPlan(canvas, api) {
       rect(o.x - r, o.z - r, o.x + r, o.z + r, v, hexA(COL.ret, 0.35), COL.ret);
       for (const [fx, fz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) arrow(X(o.x + fx * h), Y(o.z + fz * h), fx, fz, Math.max(14, 0.4 * s), hi);
       label(`${o.name} · C`, X(o.x + h) + 4, Y(o.z - h) + 11, res ? '#111' : null);
+    } else if (o.kind === 'cassette1') {
+      // หน้ากาก W × D, ช่องจ่ายด้านหน้า, ลมกลับครึ่งหลัง
+      const [pw, , pd] = sp.body;
+      const along = o.rot % 180 === 0, sx = along ? pw : pd, sz = along ? pd : pw;
+      rect(o.x - sx / 2, o.z - sz / 2, o.x + sx / 2, o.z + sz / 2, v, fill, hi);
+      const [fx, fz] = frontDir(o.rot);
+      const rOff = -pd * 0.22, rl = pw * 0.85, rd = pd * 0.42;
+      const rx = o.x + fx * rOff, rz = o.z + fz * rOff, rsx = along ? rl : rd, rsz = along ? rd : rl;
+      rect(rx - rsx / 2, rz - rsz / 2, rx + rsx / 2, rz + rsz / 2, v, hexA(COL.ret, 0.35), COL.ret);
+      arrow(X(o.x + fx * sx / 2), Y(o.z + fz * sz / 2), fx, fz, Math.max(16, 0.5 * s), hi);
+      label(`${o.name} · C1`, X(o.x + sx / 2) + 4, Y(o.z - sz / 2) + 11, res ? '#111' : null);
     } else if (o.kind === 'duct') {
       // ตัวเครื่องซ่อนในฝ้า (เส้นประ) + ท่อไปหัวจ่าย
       const [bw, , bd] = sp.body;
@@ -281,6 +292,7 @@ export function createPlan(canvas, api) {
       const sp = unitSpec(o);
       let bx;
       if (o.kind === 'cassette') { const h = sp.body[0] / 2; bx = [o.x - h, o.z - h, o.x + h, o.z + h]; }
+      else if (o.kind === 'cassette1') { const al = o.rot % 180 === 0, sx = (al ? sp.body[0] : sp.body[2]) / 2, sz = (al ? sp.body[2] : sp.body[0]) / 2; bx = [o.x - sx, o.z - sz, o.x + sx, o.z + sz]; }
       else if (o.kind === 'duct') bx = [o.x - sp.body[0] / 2, o.z - sp.body[2] / 2, o.x + sp.body[0] / 2, o.z + sp.body[2] / 2];
       else { const b = unitBox(o, p.room); bx = [b[0], b[4], b[1], b[5]]; }
       if (inR(...bx)) return { o };
@@ -378,7 +390,7 @@ export function createPlan(canvas, api) {
   return { draw, resize, probeAt, resetView() { zoom = 1; panX = panY = 0; draw(); } };
 }
 
-const KIND_SHORT = (k) => ({ wall: 'W', cassette: 'C', ceiling: 'S', duct: 'D' }[k]);
+const KIND_SHORT = (k) => ({ wall: 'W', cassette: 'C', cassette1: 'C1', ceiling: 'S', duct: 'D' }[k]);
 
 function hexA(hex, a) {
   const n = parseInt(hex.slice(1), 16);

@@ -239,3 +239,6 @@ canvas.chart { width: 100%; height: 130px; display: block; background: var(--fie
 html[lang="th"] [data-lang="en"], html[lang="en"] [data-lang="th"] { display: none !important; }
 
 @media (max-width: 1100px) { .work { grid-template-columns: 52px 1fr 310px; } .proj-name { width: 130px; } }
+table.tbl.spec td { white-space: normal; font-family: inherit; }
+table.tbl.spec td:last-child { font-family: var(--mono); }
+details.small summary { cursor: pointer; font-size: 12px; color: var(--muted); margin: 6px 0; }

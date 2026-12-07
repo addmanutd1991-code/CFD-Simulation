@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { unitSpec, unitBox, personBox } from './scene.js';
+import { unitSpec, unitBox, personBox, frontDir } from './scene.js';
 import { slice, sliceImage, fieldRange } from './fieldmap.js';
 import { COL } from './plan.js';
 
@@ -75,6 +75,11 @@ export function createView3D(host, api) {
           const pan = sp.body[0];
           plate(o.x, h, o.z, pan, pan, 0xeaf2f7);
           plate(o.x, h - 0.004, o.z, 0.6, 0.6, 0x7fa7c0);
+        } else if (o.kind === 'cassette1') {
+          const [pw, , pd] = sp.body, al = o.rot % 180 === 0;
+          plate(o.x, h, o.z, al ? pw : pd, al ? pd : pw, 0xeaf2f7);
+          const [fx, fz] = frontDir(o.rot), rOff = -pd * 0.22, rl = pw * 0.85, rd = pd * 0.42;
+          plate(o.x + fx * rOff, h - 0.004, o.z + fz * rOff, al ? rl : rd, al ? rd : rl, 0x7fa7c0);
         } else {
           for (const q of o.diffusers) plate(q.x, h, q.z, q.w, q.d, 0xeaf2f7);
           plate(o.ret.x, h, o.ret.z, o.ret.w, o.ret.d, 0x7fa7c0);

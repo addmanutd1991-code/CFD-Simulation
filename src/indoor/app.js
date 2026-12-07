@@ -5,9 +5,9 @@
 
 import { L, getLang, setLang } from '../i18n.js';
 import { cssGradient } from '../colormap.js';
-import { KINDS, KIND_INFO, modelsOf, getModel, ACTIVITY } from './catalog.js';
+import { KINDS, KIND_INFO, modelsOf, getModel, ACTIVITY, angleRange, fanSteps, CAP_TDB } from './catalog.js';
 import {
-  newProject, makeObject, normalizeObject, unitSpec, validate, PRESETS, parseProject, FACES, faceLabel,
+  newProject, makeObject, normalizeObject, unitSpec, unitChecks, validate, PRESETS, parseProject, FACES, faceLabel,
 } from './scene.js';
 import { autoCell } from './mesh.js';
 import { IFIELDS, fieldRange } from './fieldmap.js';
@@ -344,16 +344,22 @@ function sideUnit(body, o, num) {
   const t = section(body, L('ประเภทและรุ่น', 'Type and model'));
   field(t, L('ประเภทเครื่อง', 'Unit type'), o.kind, v => {
     const fresh = makeObject(project, 'unit', { kind: v, x: o.x, z: o.z });
-    Object.assign(o, { kind: v, model: fresh.model, angle: fresh.angle, diffusers: fresh.diffusers, ret: fresh.ret, filter: fresh.filter });
+    Object.assign(o, { kind: v, model: fresh.model, angle: fresh.angle, fan: 'H', shr: null, diffusers: fresh.diffusers, ret: fresh.ret, filter: fresh.filter });
     if (v === 'wall' || v === 'ceiling') o.z = Math.max(o.z, sp.body[2] / 2);
   }, { type: 'select', wide: true, options: KINDS.map(k => [k, KIND_INFO[k].label]) });
-  field(t, L('รุ่น', 'Model'), o.model, v => { o.model = v; }, { type: 'select', wide: true, options: modelsOf(o.kind).map(m => [m.id, `${m.name} · ${m.kw} kW`]) });
+  field(t, L('รุ่น', 'Model'), o.model, v => {
+    const prev = getModel(o.model), next = getModel(v);
+    o.model = v;
+    if (prev?.series !== next?.series) o.angle = angleRange(next).def;
+    if (!fanSteps(next).includes(o.fan)) o.fan = 'H';
+  }, { type: 'select', wide: true, options: modelsOf(o.kind).map(m => [m.id, `${m.name} · ${m.kw} kW · ${m.btu.toLocaleString('en-US')} BTU/h`]) });
   const m = getModel(o.model);
-  note(t, `${KIND_INFO[o.kind].note}${m?.generic ? '<br>' + L('รุ่นทั่วไป (Generic) — ขนาดและอัตราลมเป็นค่าประมาณ รายละเอียดรุ่นจริงจะเพิ่มภายหลัง', 'Generic model — size and airflow are typical values; real model data will be added later') : ''}`);
+  note(t, `${KIND_INFO[o.kind].note}${m?.generic ? '<br>' + L('รุ่นทั่วไป (Generic) — ขนาดและอัตราลมเป็นค่าประมาณ ควรเลือกรุ่นจริง Daikin', 'Generic model — size and airflow are typical values; prefer a real Daikin model') : ''}`);
+  if (m && !m.generic) modelSheet(body, m, sp);
   field(t, L('เปิดเครื่อง', 'Running'), o.on, v => { o.on = v; }, { type: 'check' });
   const g = section(body, L('ตำแหน่ง', 'Position'));
   num(g, 'X', 'x', 'm'); num(g, 'Z', 'z', 'm');
-  if (o.kind === 'wall' || o.kind === 'ceiling') {
+  if (o.kind === 'wall' || o.kind === 'ceiling' || o.kind === 'cassette1') {
     field(g, L('ทิศหน้าเครื่อง', 'Facing'), o.rot, v => { o.rot = +v; }, {
       type: 'select', options: [[0, L('ใต้ (ลง)', 'South (down)')], [90, L('ตะวันออก (ขวา)', 'East (right)')], [180, L('เหนือ (ขึ้น)', 'North (up)')], [270, L('ตะวันตก (ซ้าย)', 'West (left)')]],
     });
@@ -376,14 +382,54 @@ function sideUnit(body, o, num) {
       field(r, lab, o.ret[k], v => { o.ret[k] = v; }, { unit: 'm', step: 0.05 });
   }
   const a = section(body, L('ลมและความเย็น', 'Airflow and cooling'));
-  num(a, L('มุมลมจ่าย (ต่ำกว่าแนวนอน)', 'Discharge angle (below horizontal)'), 'angle', '°', { step: 5, min: 0, max: 80 });
-  field(a, L('อัตราลม', 'Airflow'), o.cmm, v => { o.cmm = v; normalizeObject(o); }, { unit: 'm³/min', step: 0.5, allowEmpty: true, placeholder: `${getModel(o.model).cmm} (${L('ตามรุ่น', 'model')})` });
-  field(a, L('ความสามารถทำความเย็น', 'Cooling capacity'), o.kw, v => { o.kw = v; normalizeObject(o); }, { unit: 'kW', step: 0.1, allowEmpty: true, placeholder: `${getModel(o.model).kw} (${L('ตามรุ่น', 'model')})` });
-  num(a, 'SHR', 'shr', '', { step: 0.05, min: 0.5, max: 1, note: L('สัดส่วนความเย็นสัมผัส (ส่วนที่ลดอุณหภูมิ)', 'Sensible heat ratio') });
+  const ar = angleRange(m);
+  num(a, L('มุมลมจ่าย (ต่ำกว่าแนวนอน)', 'Discharge angle (below horizontal)'), 'angle', '°', {
+      step: 5, min: 0, max: 80,
+      note: o.kind === 'duct' ? L('ตามหัวจ่ายลม', 'per diffuser')
+        : `${L('ผู้ผลิต', 'maker')} ${ar.min}°–${ar.max}° · ${L('ค่าเริ่มต้น', 'default')} ${ar.def}°${ar.src === 'ref' ? ' · ' + L('ค่าอ้างอิง', 'reference') : ar.src === 'gen' ? '' : ' · ' + L('ตามเอกสาร', 'data book')}`,
+    });
+  if (m.fan.length > 1) {
+    const st = fanSteps(m);
+    field(a, L('ระดับพัดลม', 'Fan speed'), o.fan, v => { o.fan = v; }, { type: 'select', options: st.map((k, i) => [k, `${k} · ${m.fan[i]} m³/min`]) });
+  }
+  field(a, L('อัตราลม', 'Airflow'), o.cmm, v => { o.cmm = v; normalizeObject(o); }, { unit: 'm³/min', step: 0.5, allowEmpty: true, placeholder: `${unitSpec({ ...o, cmm: null }).cmm} (${L('ตามรุ่น', 'model')})` });
+  field(a, L('ความสามารถทำความเย็น', 'Cooling capacity'), o.kw, v => { o.kw = v; normalizeObject(o); }, { unit: 'kW', step: 0.1, allowEmpty: true, placeholder: `${m.kw} (${L('ตามรุ่น', 'model')})` });
+  field(a, 'SHR', o.shr, v => { o.shr = v; normalizeObject(o); }, {
+    step: 0.01, min: 0.5, max: 1, allowEmpty: true, placeholder: `${(m.shr ?? 0.75).toFixed(2)} (${m.shr ? L('ตามรุ่น', 'model') : L('ทั่วไป', 'typical')})`,
+    note: L('สัดส่วนความเย็นสัมผัส (ส่วนที่ลดอุณหภูมิ) — รุ่นจริง = SHC/TC ที่ 27 °CDB/19 °CWB', 'Sensible heat ratio — real models: SHC/TC at 27 °CDB/19 °CWB'),
+  });
   num(a, L('ตั้งอุณหภูมิ', 'Setpoint'), 'setpoint', '°C', { step: 0.5, min: 16, max: 32, note: L('วัดที่ลมกลับ', 'Measured at the return') });
   num(a, L('ฟิลเตอร์ PM2.5', 'PM2.5 filter'), 'filter', '%', { step: 5, min: 0, max: 99.97, note: L('ฟิลเตอร์ธรรมดา ~10–30 %, PM2.5 filter ~50–90 %', 'Standard mesh ~10–30 %, PM2.5 filter ~50–90 %') });
   if (o.kind === 'duct') num(a, 'Fresh air', 'oa', 'm³/h', { step: 10, min: 0, note: L('ดึงอากาศภายนอกผสมก่อนเข้าคอยล์ (ห้องต้องมีช่องระบาย)', 'Outdoor air mixed before the coil (room needs a relief path)') });
-  note(a, L(`อัตราลม ${(sp.q * 3600).toFixed(0)} m³/h · ความเย็นสัมผัส ${(sp.sens / 1000).toFixed(2)} kW`, `Airflow ${(sp.q * 3600).toFixed(0)} m³/h · sensible cooling ${(sp.sens / 1000).toFixed(2)} kW`));
+  note(a, L(`อัตราลม ${(sp.q * 3600).toFixed(0)} m³/h · ความเย็นสัมผัส ${(sp.sens / 1000).toFixed(2)} kW`, `Airflow ${(sp.q * 3600).toFixed(0)} m³/h · sensible cooling ${(sp.sens / 1000).toFixed(2)} kW`)
+    + (sp.vOut ? L(` · ความเร็วลมหน้าช่องจ่าย ≈ ${sp.vOut.toFixed(1)} m/s`, ` · outlet face velocity ≈ ${sp.vOut.toFixed(1)} m/s`) : ''));
+  for (const w of unitChecks(o, project.room)) note(a, w, 'warn');
+}
+
+/** ตารางข้อมูลรุ่นตามเอกสารผู้ผลิต (ใช้ในการจำลอง) */
+function modelSheet(body, m, sp) {
+  const se = sp.series;
+  const s = section(body, L('ข้อมูลรุ่น (Engineering Data)', 'Model data (Engineering Data)'));
+  const dim = (a) => a ? `${a[1].toLocaleString('en-US')} × ${a[0].toLocaleString('en-US')} × ${a[2].toLocaleString('en-US')}` : '—';
+  const st = fanSteps(m);
+  const rows = [
+    [L('เอกสาร', 'Document'), `${se.doc}`],
+    [L('ตัวเครื่อง W × H × D', 'Unit W × H × D'), `${dim(m.unit)} mm`],
+    m.panel ? [L('หน้ากาก W × H × D', 'Panel W × H × D'), `${dim(m.panel)} mm`] : null,
+    [L('ความเย็นรวม / สัมผัส', 'Total / sensible'), `${m.kw} / ${m.shc} kW · SHR ${m.shr.toFixed(2)}`],
+    [L('อัตราลม', 'Airflow') + ` (${st.join('/')})`, `${m.fan.join(' / ')} m³/min`],
+    m.esp != null ? [L('แรงดันสถิตภายนอก (มาตรฐาน)', 'Ext. static pressure (std)'), `${m.esp} Pa`] : null,
+    m.outlet ? [L('ช่องลมจ่าย (ประมาณจากแบบ)', 'Supply outlet (approx. from drawing)'), `${m.kind === 'cassette' ? '4 × ' : ''}${m.outlet[0]} × ${m.outlet[1]} mm · ≈ ${sp.vOut.toFixed(1)} m/s`] : null,
+    [L('มุมลมจ่าย ขณะทำความเย็น', 'Cooling discharge angle'), `${se.angle.min}°–${se.angle.max}° ${L('ต่ำกว่าแนวนอน', 'below horizontal')}${se.angle.src === 'ref' ? ' (' + L('อ้างอิง', 'reference') + ')' : ''}`],
+    se.swingLR ? [L('บานปรับซ้าย-ขวา', 'Left-right swing'), `±${se.swingLR}°`] : null,
+    se.ceilMax ? [L('ความสูงฝ้า', 'Ceiling height'), `≤ ${se.ceilStd} ${L('ม. (มาตรฐาน)', 'm (std)')} · ≤ ${se.ceilMax} ${L('ม. (High ceiling)', 'm (high ceiling)')}${se.ceilMaxL ? ` · ${L('รุ่น 100–140', 'types 100–140')} ${se.ceilStdL}/${se.ceilMaxL}` : ''}`] : null,
+    se.minH ? [L('ระดับติดตั้งจากพื้น', 'Install height'), `≥ ${se.minH} ${L('ม.', 'm')}`] : null,
+    m.db != null ? [L('ระดับเสียง (H)', 'Sound pressure (H)'), `${m.db} dB(A)`] : null,
+    m.mass != null ? [L('น้ำหนัก', 'Mass'), `${m.mass} kg`] : null,
+  ].filter(Boolean);
+  s.appendChild(el(`<table class="tbl spec">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`));
+  if (m.cap) s.appendChild(el(`<details class="small"><summary>${L('ตารางความเย็นตามอุณหภูมิลมเข้า (Te: Auto)', 'Capacity vs. entering air (Te: Auto)')}</summary><table class="tbl"><tr><th>°CDB</th><th>TC kW</th><th>SHC kW</th></tr>${CAP_TDB.map((T, i) => `<tr><td>${T}</td><td>${m.cap[i][0]}</td><td>${m.cap[i][1]}</td></tr>`).join('')}</table></details>`));
+  note(s, se.angleNote);
 }
 
 function sideRoom(body) {
