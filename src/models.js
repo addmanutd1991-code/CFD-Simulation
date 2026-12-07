@@ -23,6 +23,7 @@
  * VRV 6A / VRV IV S / VRV S Hi: capacity และกำลังไฟเทียบอุณหภูมิลมเข้าคอยล์ใช้ตาราง Cooling Capacity ของ Daikin
  *   (vrv6a-capacity.js 10 – 52 °C, vrvivs-capacity.js 10 – 39 °C, vrvshi-capacity.js 10 – 45 °C)
  *   ตาม Combination ratio ของแต่ละเครื่อง (ค่าเริ่มต้น 100 %) — เกินช่วงตารางเป็นค่าประมาณ (Estimate)
+ *   VRV 6A มีตารางตามอุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็น 14 – 24 °CWB (ค่าเริ่มต้น 19 °CWB) · รุ่นอื่นมีเฉพาะ 19 °CWB
  *   จากเส้นแนวโน้มของตารางรุ่นนั้นเอง ไม่ได้อ้างอิงจาก Engineering Data · รุ่นอื่นใช้สมการเส้นตรงใน DEFAULT_PERF
  */
 
@@ -263,15 +264,15 @@ export function unitModules(unit) {
   const m = getModel(unit.model);
   const scale = unit.airflow ? unit.airflow / m.cmm : 1;
   const total = m.width / 1000;
-  const combo = unitCombo(unit);
+  const combo = unitCombo(unit), wb = unitWb(unit);
   let x = -total / 2;
   return m.mods.map(s => {
     const w = s.w / 1000;
     const kw = s.kw * m.kwScale;
     // VRV 6A: ใช้ตารางของทั้งระบบถ้ามี (8 – 60 HP) ไม่เช่นนั้นใช้ตารางของโมดูลเอง · VRV IV S / S Hi: ตารางตามรหัสรุ่น
     const key = m.series === '6A' ? (VRV6A_CAP.data[m.hp] ? m.hp : s.hp) : m.id;
-    const cap = CAP_TABLES[m.series]?.data[key] ? { series: m.series, key, combo } : null;
-    const kwRef = cap ? kw * capLookup(cap.series, key, combo, CAP_RATED_T).tc / capLookup(cap.series, key, 100, CAP_RATED_T).tc : kw;
+    const cap = CAP_TABLES[m.series]?.data[key] ? { series: m.series, key, combo, wb } : null;
+    const kwRef = cap ? kw * capLookup(cap.series, key, combo, CAP_RATED_T, wb).tc / capLookup(cap.series, key, 100, CAP_RATED_T).tc : kw;
     const r = { hp: s.hp, kw, kwRef, cap, cmm: s.cmm * scale, eer: s.eer, fans: s.fans, w, x0: x, x1: x + w };
     x += w + MODULE_GAP / 1000;
     return r;
@@ -283,6 +284,8 @@ export function unitModules(unit) {
 /** ซีรีส์ → ตาราง: temps (°CDB), combos (%), data[key] = { tc, pi }[combo][temp] */
 const CAP_TABLES = { '6A': VRV6A_CAP, IVS: VRVIVS_CAP, SHI: VRVSHI_CAP };
 export const COMBO_DEFAULT = 100;
+/** อุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็นที่พิกัด (°CWB) — ค่าเริ่มต้นของทุกเครื่อง */
+export const WB_DEFAULT = 19;
 /** อุณหภูมิอากาศภายนอกที่พิกัดของตาราง (°CDB) — capacity ที่ 35 °C / 19 °CWB / 100 % = kW ใน catalog */
 export const CAP_RATED_T = 35;
 /** ชื่อซีรีส์ที่แสดงคู่กับตาราง */
@@ -312,6 +315,18 @@ export function unitCombo(unit) {
   return Math.min(hi, Math.max(lo, c));
 }
 
+/** อุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็นที่เลือกได้ (°CWB) ตามตารางของเครื่อง — รุ่นที่ไม่มีหลายคอลัมน์ = [19] */
+export function wbOptions(unit) {
+  const t = capTableOf(unit);
+  return t?.wbs || [t?.wb ?? WB_DEFAULT];
+}
+/** อุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็นของเครื่อง (°CWB) — ไม่ได้กำหนด = 19 °CWB (สภาวะพิกัด) */
+export function unitWb(unit) {
+  const w = Number(unit?.wb), opts = wbOptions(unit);
+  if (unit?.wb == null || !isFinite(w) || opts.length < 2) return WB_DEFAULT;
+  return Math.min(opts[opts.length - 1], Math.max(opts[0], w));
+}
+
 /** หาค่าบนเส้นตรงระหว่างจุดตาราง (นอกช่วงใช้ค่าปลาย) */
 function lerpAt(xs, x) {
   if (x <= xs[0]) return [0, 0, 0];
@@ -322,8 +337,14 @@ function lerpAt(xs, x) {
   return [i, i + 1, (x - xs[i]) / (xs[i + 1] - xs[i])];
 }
 
-/** ค่าในตารางเดียว: หาค่าระหว่างจุดแบบเส้นตรงทั้งแกน combination และอุณหภูมิ (นอกช่วงใช้ค่าขอบ) */
-function rawLookup(T0, key, combo, T) {
+/** ตาราง { tc, pi } ของคอลัมน์ °CWB หนึ่ง — tc / pi หลัก = คอลัมน์ T0.wb (19 °CWB), byWb = คอลัมน์อื่น (VRV 6A) */
+function wbTable(T0, d, wb) { return wb === T0.wb ? d : d.byWb?.[wb] || d; }
+
+/**
+ * ค่าในตารางเดียว: หาค่าระหว่างจุดแบบเส้นตรงทั้งแกน combination อุณหภูมิ และ °CWB (นอกช่วงใช้ค่าขอบ)
+ *   ตารางที่มีคอลัมน์เดียว (19 °CWB) ไม่สนใจ wb
+ */
+function rawLookup(T0, key, combo, T, wb = WB_DEFAULT) {
   const d = T0.data[key];
   if (!d) return null;
   const [c0, c1, fc] = lerpAt(T0.combos, combo);
@@ -332,7 +353,13 @@ function rawLookup(T0, key, combo, T) {
     const row = (c) => tbl[c][t0] + (tbl[c][t1] - tbl[c][t0]) * ft;
     return row(c0) + (row(c1) - row(c0)) * fc;
   };
-  return { tc: at(d.tc), pi: at(d.pi) };
+  const one = (w) => { const t = wbTable(T0, d, w); return { tc: at(t.tc), pi: at(t.pi) }; };
+  if (!T0.wbs || !d.byWb) return one(T0.wb);
+  const [w0, w1, fw] = lerpAt(T0.wbs, wb);
+  const a = one(T0.wbs[w0]);
+  if (fw === 0 || w0 === w1) return a;
+  const b = one(T0.wbs[w1]);
+  return { tc: a.tc + (b.tc - a.tc) * fw, pi: a.pi + (b.pi - a.pi) * fw };
 }
 
 /** จำนวนจุดท้ายตาราง (อุณหภูมิสูงสุด) ที่ใช้ลากเส้นแนวโน้มสำหรับ Estimate */
@@ -355,13 +382,13 @@ function slopeLS(xs, ys) {
  *   PI ประเมิน = เส้นแนวโน้ม PI ของ combination ที่เลือก
  */
 const trendCache = new Map();
-function trendOf(tbl, key, combo) {
-  const id = `${tbl === VRV6A_CAP ? '6A' : tbl === VRVIVS_CAP ? 'IVS' : 'SHI'}|${key}|${combo}`;
+function trendOf(tbl, key, combo, wb) {
+  const id = `${tbl === VRV6A_CAP ? '6A' : tbl === VRVIVS_CAP ? 'IVS' : 'SHI'}|${key}|${combo}|${wb}`;
   let t = trendCache.get(id);
   if (t) return t;
   const ts = tbl.temps.slice(-EST_FIT_POINTS), tMax = ts[ts.length - 1];
   const cMax = tbl.combos[tbl.combos.length - 1];
-  const own = ts.map(T => rawLookup(tbl, key, combo, T)), top = ts.map(T => rawLookup(tbl, key, cMax, T));
+  const own = ts.map(T => rawLookup(tbl, key, combo, T, wb)), top = ts.map(T => rawLookup(tbl, key, cMax, T, wb));
   t = {
     tMax,
     tc0: own[own.length - 1].tc, pi0: own[own.length - 1].pi, max0: top[top.length - 1].tc,
@@ -375,29 +402,30 @@ function trendOf(tbl, key, combo) {
 
 /**
  * TC / PI (kW) จากตาราง Cooling Capacity ที่คีย์ของตาราง (VRV 6A = HP ของระบบ, VRV IV S / S Hi = รหัสรุ่น),
- * Combination ratio (%) และอุณหภูมิลมเข้าคอยล์ร้อน T (°CDB) · คอยล์เย็น 19 °CWB
+ * Combination ratio (%) อุณหภูมิลมเข้าคอยล์ร้อน T (°CDB) และลมเข้าคอยล์เย็น wb (°CWB, ค่าเริ่มต้น 19 —
+ * VRV 6A มี 14 – 24 °CWB · รุ่นอื่นมีเฉพาะ 19 °CWB)
  *   T ≤ ค่าสูงสุดของตาราง: ค่าจากตาราง (est = false)
  *   T > ค่าสูงสุดของตาราง: Estimate (est = true) — ไม่ได้อ้างอิงจาก Engineering Data
  *     ต่อเส้นแนวโน้มของตารางรุ่นนั้นเอง (ดู trendOf)
  *   T ต่ำกว่า 10 °C ใช้ค่าที่ขอบตาราง
  */
-export function capLookup(series, key, combo, T) {
+export function capLookup(series, key, combo, T, wb = WB_DEFAULT) {
   const tbl = CAP_TABLES[series];
   if (!tbl?.data[key]) return null;
   const tMax = tbl.temps[tbl.temps.length - 1];
-  if (T <= tMax) return { ...rawLookup(tbl, key, combo, T), est: false };
-  const t = trendOf(tbl, key, combo), d = T - t.tMax;
+  if (T <= tMax) return { ...rawLookup(tbl, key, combo, T, wb), est: false };
+  const t = trendOf(tbl, key, combo, wb), d = T - t.tMax;
   const tc = Math.max(0, Math.min(t.tc0, t.tc0 + t.sTc * d, t.max0 + t.sMax * d));
   return { tc, pi: Math.max(0.05 * t.pi0, t.pi0 + t.sPi * d), est: true };
 }
 
 /** จุดตารางและเส้น Estimate สำหรับวาดกราฟ capacity เทียบอุณหภูมิของรุ่นหนึ่ง */
-export function capCurve(series, key, combo, tTo = 52) {
+export function capCurve(series, key, combo, tTo = 52, wb = WB_DEFAULT) {
   const tbl = CAP_TABLES[series];
   if (!tbl?.data[key]) return null;
   const tMax = tbl.temps[tbl.temps.length - 1];
-  const pts = tbl.temps.map(T => ({ T, tc: rawLookup(tbl, key, combo, T).tc, est: false }));
-  for (let T = tMax + 1; T <= Math.max(tTo, tMax); T++) pts.push({ T, tc: capLookup(series, key, combo, T).tc, est: true });
+  const pts = tbl.temps.map(T => ({ T, tc: rawLookup(tbl, key, combo, T, wb).tc, est: false }));
+  for (let T = tMax + 1; T <= Math.max(tTo, tMax); T++) pts.push({ T, tc: capLookup(series, key, combo, T, wb).tc, est: true });
   return { tMax, pts };
 }
 
@@ -469,9 +497,9 @@ export const DEFAULT_PERF = {
 
 /**
  * สมรรถนะของโมดูล mod ({kw, eer, cap?}) ที่อุณหภูมิลมเข้าคอยล์ Tin
- *   VRV 6A / VRV IV S (mod.cap = {series, key, combo}) — ตาราง Cooling Capacity ของ Daikin (est = เกินช่วงตาราง)
- *     Qcool = kw·TC(combo, Tin)/TC(100 %, 35 °C)   Pin = kw·PI(combo, Tin)/TC(100 %, 35 °C)
- *     capF  = TC(combo, Tin) / TC(combo, 35 °C)     — เทียบ capacity ของ combination เดียวกันที่อากาศ 35 °C
+ *   VRV 6A / VRV IV S (mod.cap = {series, key, combo, wb}) — ตาราง Cooling Capacity ของ Daikin (est = เกินช่วงตาราง)
+ *     Qcool = kw·TC(combo, wb, Tin)/TC(100 %, 19 °CWB, 35 °C)   Pin = kw·PI(combo, wb, Tin)/TC(100 %, 19 °CWB, 35 °C)
+ *     capF  = TC(combo, wb, Tin) / TC(combo, wb, 35 °C)  — เทียบ capacity ของ combination / °CWB เดียวกันที่อากาศ 35 °C
  *   รุ่นอื่น — สมการเส้นตรง
  *     capF  = 1 − kCap·(Tin − Tref)          (ตัดช่วง 0.4 – 1.10)
  *     powF  = 1 + kPow·(Tin − Tref)
@@ -480,8 +508,9 @@ export const DEFAULT_PERF = {
 export function modulePerf(mod, Tin, perf = DEFAULT_PERF) {
   const { kw, eer, cap } = mod;
   if (cap && CAP_TABLES[cap.series]?.data[cap.key]) {
-    const rated = capLookup(cap.series, cap.key, 100, CAP_RATED_T), ref = capLookup(cap.series, cap.key, cap.combo, CAP_RATED_T);
-    const now = capLookup(cap.series, cap.key, cap.combo, Tin);
+    const wb = cap.wb ?? WB_DEFAULT;
+    const rated = capLookup(cap.series, cap.key, 100, CAP_RATED_T), ref = capLookup(cap.series, cap.key, cap.combo, CAP_RATED_T, wb);
+    const now = capLookup(cap.series, cap.key, cap.combo, Tin, wb);
     const qCool = kw * 1000 * now.tc / rated.tc;
     const pIn = kw * 1000 * now.pi / rated.tc;
     return { capF: now.tc / ref.tc, powF: now.pi / ref.pi, qCool, pIn, qRej: qCool + pIn, est: now.est };

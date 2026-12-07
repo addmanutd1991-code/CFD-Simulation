@@ -2,7 +2,7 @@
  * main.js — ตัวควบคุมหลัก: เชื่อมหน้าจอ ↔ ข้อมูลฉาก ↔ มุมมอง 3D ↔ ตัวคำนวณ
  */
 
-import { MODELS, SERIES, CATEGORIES, getModel, seriesOf, unitSize, elbowOpen, hasStand, status as unitStatus, hasCapTable, unitCombo, capLookup, capTableOf, capTableTmax, comboRange, CAP_RATED_T, CAP_TABLE_LABEL, COMBO_DEFAULT, EST_TEXT, EST_FIT_POINTS } from './models.js';
+import { MODELS, SERIES, CATEGORIES, getModel, seriesOf, unitSize, elbowOpen, hasStand, status as unitStatus, hasCapTable, unitCombo, unitWb, wbOptions, WB_DEFAULT, capLookup, capTableOf, capTableTmax, comboRange, CAP_RATED_T, CAP_TABLE_LABEL, COMBO_DEFAULT, EST_TEXT, EST_FIT_POINTS } from './models.js';
 import { newScene, makeObject, domainOf, presetScene, PRESETS, normalizeScene, BC_FACES, insideRect } from './scene.js';
 import CASE_THUMBS from './case-thumbs.js';
 import { buildMesh } from './mesher.js';
@@ -519,7 +519,7 @@ function renderProps() {
     $('[data-act="unlock"]', box).addEventListener('click', () => setEditUnlocked(true));
   }
 
-  const NUM = new Set(['combo', 'x', 'z', 'elev', 'duct', 'hoodOut', 'airflow', 'x1', 'z1', 'x2', 'z2', 'height', 'thick', 'gap', 'louver', 'w', 'd', 'h', 'rot', 'y', 'open']);
+  const NUM = new Set(['combo', 'wb', 'x', 'z', 'elev', 'duct', 'hoodOut', 'airflow', 'x1', 'z1', 'x2', 'z2', 'height', 'thick', 'gap', 'louver', 'w', 'd', 'h', 'rot', 'y', 'open']);
   $$('[data-k]', box).forEach(inp => {
     const k = inp.dataset.k;
     const ev = inp.type === 'range' ? 'input' : 'change';
@@ -584,8 +584,8 @@ function renderProps() {
     edit(() => { o.rot = Number(b.dataset.v); lastUsed.rot = o.rot; });
   }));
   $('[data-reset-air]', box)?.addEventListener('click', (e) => { e.preventDefault(); edit(() => { o.airflow = null; }); });
-  // Combination ratio (VRV 6A): ซ่อนไว้จนกว่าจะเลือก — ไม่เลือก = 100 %
-  $('[data-combo-on]', box)?.addEventListener('change', (e) => edit(() => { o.combo = e.target.checked ? COMBO_DEFAULT : null; }));
+  // Combination ratio / °CWB ลมเข้าคอยล์เย็น (VRV 6A): ซ่อนไว้จนกว่าจะเลือก — ไม่เลือก = 100 % · 19 °CWB
+  $('[data-combo-on]', box)?.addEventListener('change', (e) => edit(() => { o.combo = e.target.checked ? COMBO_DEFAULT : null; o.wb = null; }));
   $('[data-act="dup"]', box).addEventListener('click', duplicateSelected);
   $('[data-act="rot"]', box).addEventListener('click', rotateSelected);
   $('[data-act="del"]', box).addEventListener('click', deleteSelected);
@@ -643,16 +643,16 @@ function capChartSvg(capAt, tblTemps, tMax, amb) {
  *   ช่วงที่เกินตาราง = Estimate จากเส้นแนวโน้มของตารางรุ่นนั้นเอง (ไม่ได้อ้างอิงจาก Engineering Data)
  */
 function comboHtml(o, m) {
-  const on = o.combo != null, c = unitCombo(o), [lo, hi] = comboRange(o);
+  const on = o.combo != null, c = unitCombo(o), [lo, hi] = comboRange(o), wb = unitWb(o), wbs = wbOptions(o);
   const tbl = capTableOf(o), tMax = capTableTmax(o), label = CAP_TABLE_LABEL[m.series];
   // VRV 6A: ตารางทั้งระบบ (8 – 60 HP) · ชุดที่เกิน 60 HP รวมจากตารางของแต่ละโมดูล · VRV IV S / S Hi: ตารางตามรหัสรุ่น
   const key = m.series === '6A' ? (tbl.data[m.hp] ? m.hp : null) : m.id;
   const capAt = (T) => {
     if (key != null) {
-      const r = capLookup(m.series, key, c, T);
+      const r = capLookup(m.series, key, c, T, wb);
       return { kw: r.tc * m.kw / capLookup(m.series, key, 100, CAP_RATED_T).tc, est: r.est };
     }
-    const rs = m.modules.map(h => capLookup(m.series, h, c, T));
+    const rs = m.modules.map(h => capLookup(m.series, h, c, T, wb));
     return { kw: rs.reduce((s, r) => s + r.tc * m.kwScale, 0), est: rs.some(r => r.est) };
   };
   const ref = capAt(CAP_RATED_T).kw, amb = scene.site.ambient;
@@ -666,15 +666,18 @@ function comboHtml(o, m) {
     `this model's table ends at ${tMax} °C · beyond that the model's own trend (least-squares line through its last ${EST_FIT_POINTS} points) is extended: TC = the lower of the selected combination's line and the ${hi}% line (maximum outdoor capacity)`)}`;
   const estDefault = L(` · T ลมเข้าเกิน ${tMax} °C เป็น Estimate (ไม่ได้อ้างอิงจาก Engineering Data)`, ` · inlet T above ${tMax} °C is an estimate (not based on Engineering Data)`);
   return `
-      <label class="chk combo-chk"><input type="checkbox" data-combo-on ${on ? 'checked' : ''}><span>${L('กำหนด Combination ratio', 'Set combination ratio')}</span></label>
+      <label class="chk combo-chk"><input type="checkbox" data-combo-on ${on ? 'checked' : ''}><span>${wbs.length > 1
+        ? L('กำหนด Combination ratio / °CWB คอยล์เย็น', 'Set combination ratio / indoor °CWB') : L('กำหนด Combination ratio', 'Set combination ratio')}</span></label>
       ${on ? `<div class="combo-box">
         <label class="row">${L('Combination ratio (%)', 'Combination ratio (%)')} <input type="number" step="10" min="${lo}" max="${hi}" data-k="combo" value="${c}"></label>
-        <div class="cap-chart-h">${L(`Capacity ${label} · combination ${c}%`, `${label} capacity · combination ${c}%`)}</div>
+        ${wbs.length > 1 ? `<label class="row" title="${L('อุณหภูมิกระเปาะเปียกของลมเข้าคอยล์เย็น (Indoor air temp.) ตามตาราง Cooling Capacity', 'Indoor unit inlet wet-bulb temperature (Indoor air temp.) from the cooling capacity table')}">${L('ลมเข้าคอยล์เย็น (°CWB)', 'Indoor air temp. (°CWB)')}
+          <select data-k="wb">${wbs.map(w => `<option value="${w}"${w === wb ? ' selected' : ''}>${w}${w === WB_DEFAULT ? L(' (พิกัด)', ' (rated)') : ''}</option>`).join('')}</select></label>` : ''}
+        <div class="cap-chart-h">${L(`Capacity ${label} · combination ${c}% · ${wb} °CWB`, `${label} capacity · combination ${c}% · ${wb} °CWB`)}</div>
         ${capChartSvg(capAt, tbl.temps, tMax, amb)}
         <table class="combo-tbl"><thead><tr><th>${L('T ลมเข้า °C', 'Inlet °C')}</th><th>kW</th><th>%</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="note">${L(`ตาราง Cooling Capacity ${label} (${tbl.temps[0]} – ${tMax} °C, combination ${lo} – ${hi}%) · คอยล์เย็น ${tbl.wb} °CWB · % เทียบ capacity ที่ ${CAP_RATED_T} °C ของ combination เดียวกัน (${ref.toFixed(1)} kW)`, `${label} cooling capacity table (${tbl.temps[0]} – ${tMax} °C, combination ${lo} – ${hi}%) · indoor ${tbl.wb} °CWB · % relative to the capacity at ${CAP_RATED_T} °C for the same combination (${ref.toFixed(1)} kW)`)}
+        <p class="note">${L(`ตาราง Cooling Capacity ${label} (${tbl.temps[0]} – ${tMax} °C, combination ${lo} – ${hi}%) · คอยล์เย็น ${wbs.length > 1 ? `${wbs[0]} – ${wbs[wbs.length - 1]} °CWB (ใช้ ${wb} °CWB)` : `${tbl.wb} °CWB`} · % เทียบ capacity ที่ ${CAP_RATED_T} °C ของ combination และ °CWB เดียวกัน (${ref.toFixed(1)} kW)`, `${label} cooling capacity table (${tbl.temps[0]} – ${tMax} °C, combination ${lo} – ${hi}%) · indoor ${wbs.length > 1 ? `${wbs[0]} – ${wbs[wbs.length - 1]} °CWB (using ${wb} °CWB)` : `${tbl.wb} °CWB`} · % relative to the capacity at ${CAP_RATED_T} °C for the same combination and °CWB (${ref.toFixed(1)} kW)`)}
           ${L(`· * = อากาศภายนอก ${fmt(amb)} °C · ค่าระหว่างจุดตารางใช้การเทียบเส้นตรง`, `· * = ambient ${fmt(amb)} °C · values between table points are interpolated linearly`)}${estNote}</p>
-      </div>` : `<p class="note">${L(`capacity ใช้ Combination ${COMBO_DEFAULT}% (ค่าเริ่มต้น) ตามตาราง Cooling Capacity ${label}`, `Capacity uses combination ${COMBO_DEFAULT}% (default) from the ${label} cooling capacity table`)}${estDefault}</p>`}`;
+      </div>` : `<p class="note">${L(`capacity ใช้ Combination ${COMBO_DEFAULT}% · คอยล์เย็น ${WB_DEFAULT} °CWB (ค่าเริ่มต้น) ตามตาราง Cooling Capacity ${label}`, `Capacity uses combination ${COMBO_DEFAULT}% · indoor ${WB_DEFAULT} °CWB (default) from the ${label} cooling capacity table`)}${estDefault}</p>`}`;
 }
 
 /** มุมแนวผนัง (องศา) จากจุดเริ่มไปจุดปลาย: 0° = +x (ตะวันออก), 90° = +z (ใต้) */
@@ -1169,6 +1172,7 @@ function unitsNow() {
     return {
       id: u.id, name: u.name, model: u.model, obj: o,
       combo: o && hasCapTable(o) && o.combo != null ? unitCombo(o) : null,
+      wb: o && hasCapTable(o) && o.combo != null && unitWb(o) !== WB_DEFAULT ? unitWb(o) : null,
       kwRated, kwAvail, capF: kwAvail / kwRated, est: ms.some(m => m.est), cmm: q * 60,
       Tin, TinMax, dT: Tin - amb, Cin: avg('Cin'), Tdis: avg('Tdis'),
       blockedPct: avg('blockedPct'), status: unitStatus(Tin - amb, Tin, scene.perf),
@@ -1257,7 +1261,7 @@ function renderResults() {
   const rows = [];
   for (const u of units) {
     rows.push(`<tr data-id="${u.id}" class="${u.id === selectedId ? 'sel' : ''}">
-      <td><b>${esc(u.name)}</b></td><td>${esc(u.model)}${u.combo != null ? ` <span class="muted">· ${u.combo}%</span>` : ''}</td><td class="n">${u.kwRated.toFixed(1)}</td><td class="n">${u.cmm.toFixed(0)}</td>
+      <td><b>${esc(u.name)}</b></td><td>${esc(u.model)}${u.combo != null ? ` <span class="muted">· ${u.combo}%${u.wb != null ? ` · ${u.wb} °CWB` : ''}</span>` : ''}</td><td class="n">${u.kwRated.toFixed(1)}</td><td class="n">${u.cmm.toFixed(0)}</td>
       <td class="n">${chip(Math.max(...u.modules.map(m => m.Tin)))}${u.Tin.toFixed(2)}</td><td class="n">${u.TinMax.toFixed(1)}</td><td class="n st-${u.status.key}">+${u.dT.toFixed(2)}</td>
       <td class="n">${(u.Cin * 100).toFixed(1)}</td><td class="n">${u.Tdis.toFixed(1)}</td><td class="n">${(u.capF * 100).toFixed(1)}${estTag(u.est)}</td>
       <td class="n">${u.kwAvail.toFixed(1)}</td><td class="n">${u.blockedPct.toFixed(0)}</td>
