@@ -5,9 +5,9 @@
 
 import { L, getLang, setLang } from '../i18n.js';
 import { cssGradient } from '../colormap.js';
-import { KINDS, KIND_INFO, modelsOf, getModel, ACTIVITY, angleRange, fanSteps, CAP_TDB } from './catalog.js';
+import { KINDS, KIND_INFO, MODELS, modelsOf, getModel, ACTIVITY, angleRange, fanSteps, capTemps } from './catalog.js';
 import {
-  newProject, makeObject, normalizeObject, unitSpec, unitChecks, validate, PRESETS, parseProject, FACES, faceLabel,
+  newProject, makeObject, normalizeObject, unitSpec, unitChecks, validate, sizing, suggestModel, PRESETS, parseProject, FACES, faceLabel,
 } from './scene.js';
 import { autoCell } from './mesh.js';
 import { IFIELDS, fieldRange } from './fieldmap.js';
@@ -404,7 +404,18 @@ function sideUnit(body, o, num) {
   note(a, L(`อัตราลม ${(sp.q * 3600).toFixed(0)} m³/h · ความเย็นสัมผัส ${(sp.sens / 1000).toFixed(2)} kW`, `Airflow ${(sp.q * 3600).toFixed(0)} m³/h · sensible cooling ${(sp.sens / 1000).toFixed(2)} kW`)
     + (sp.vOut ? L(` · ความเร็วลมหน้าช่องจ่าย ≈ ${sp.vOut.toFixed(1)} m/s`, ` · outlet face velocity ≈ ${sp.vOut.toFixed(1)} m/s`) : ''));
   for (const w of unitChecks(o, project.room)) note(a, w, 'warn');
+  // Sizing รายเครื่อง: ภาระที่แบ่งให้ตามสัดส่วนความเย็นสัมผัส เทียบกับรุ่นในซีรีส์เดียวกัน
+  const z = sizing(project);
+  if (o.on && z.cap > 0 && !m.generic) {
+    const need = z.load * sp.sens / z.cap * 1.1, sug = suggestModel(o, need, MODELS);
+    const txt = L(`Sizing: ภาระที่เครื่องนี้รับ ≈ ${(z.load * sp.sens / z.cap / 1000).toFixed(2)} kW (เผื่อ 10 % = ${(need / 1000).toFixed(2)} kW) · ความเย็นสัมผัสเครื่อง ${(sp.sens / 1000).toFixed(2)} kW`,
+      `Sizing: load share ≈ ${(z.load * sp.sens / z.cap / 1000).toFixed(2)} kW (+10 % = ${(need / 1000).toFixed(2)} kW) · unit sensible ${(sp.sens / 1000).toFixed(2)} kW`)
+      + (sug && sug.id !== m.id ? L(` → แนะนำ ${sug.id} (${sug.kw} kW)`, ` → suggest ${sug.id} (${sug.kw} kW)`) : !sug ? L(' → รุ่นใหญ่สุดของซีรีส์ยังไม่พอ ควรเพิ่มจำนวนเครื่อง', ' → even the largest size is short; add units') : L(' → ขนาดเหมาะสม', ' → size OK'));
+    note(a, txt, sug && sug.kw <= m.kw ? '' : 'warn');
+  }
 }
+
+const sp0 = (sp) => sp.setpoint;
 
 /** ตารางข้อมูลรุ่นตามเอกสารผู้ผลิต (ใช้ในการจำลอง) */
 function modelSheet(body, m, sp) {
@@ -417,19 +428,50 @@ function modelSheet(body, m, sp) {
     [L('ตัวเครื่อง W × H × D', 'Unit W × H × D'), `${dim(m.unit)} mm`],
     m.panel ? [L('หน้ากาก W × H × D', 'Panel W × H × D'), `${dim(m.panel)} mm`] : null,
     [L('ความเย็นรวม / สัมผัส', 'Total / sensible'), `${m.kw} / ${m.shc} kW · SHR ${m.shr.toFixed(2)}`],
+    m.bf != null ? [L('Bypass factor คอยล์', 'Coil bypass factor'), `${m.bf}`] : null,
     [L('อัตราลม', 'Airflow') + ` (${st.join('/')})`, `${m.fan.join(' / ')} m³/min`],
-    m.esp != null ? [L('แรงดันสถิตภายนอก (มาตรฐาน)', 'Ext. static pressure (std)'), `${m.esp} Pa`] : null,
+    m.esp != null ? [L('แรงดันสถิตภายนอก (มาตรฐาน)', 'Ext. static pressure (std)'), `${m.esp} Pa${m.espRange ? ` · ${L('ปรับได้', 'adjustable')} ${m.espRange[0]}–${m.espRange[1]} Pa` : ''}`] : null,
     m.outlet ? [L('ช่องลมจ่าย (ประมาณจากแบบ)', 'Supply outlet (approx. from drawing)'), `${m.kind === 'cassette' ? '4 × ' : ''}${m.outlet[0]} × ${m.outlet[1]} mm · ≈ ${sp.vOut.toFixed(1)} m/s`] : null,
     [L('มุมลมจ่าย ขณะทำความเย็น', 'Cooling discharge angle'), `${se.angle.min}°–${se.angle.max}° ${L('ต่ำกว่าแนวนอน', 'below horizontal')}${se.angle.src === 'ref' ? ' (' + L('อ้างอิง', 'reference') + ')' : ''}`],
     se.swingLR ? [L('บานปรับซ้าย-ขวา', 'Left-right swing'), `±${se.swingLR}°`] : null,
-    se.ceilMax ? [L('ความสูงฝ้า', 'Ceiling height'), `≤ ${se.ceilStd} ${L('ม. (มาตรฐาน)', 'm (std)')} · ≤ ${se.ceilMax} ${L('ม. (High ceiling)', 'm (high ceiling)')}${se.ceilMaxL ? ` · ${L('รุ่น 100–140', 'types 100–140')} ${se.ceilStdL}/${se.ceilMaxL}` : ''}`] : null,
+    se.ceilMax ? [L('ความสูงฝ้า', 'Ceiling height'), se.bigRe?.test(m.id)
+      ? `≤ ${se.ceilStdL} ${L('ม. (มาตรฐาน)', 'm (std)')} · ≤ ${se.ceilMaxL} ${L('ม. (High ceiling)', 'm (high ceiling)')} — ${se.bigLabel}`
+      : `≤ ${se.ceilStd} ${L('ม. (มาตรฐาน)', 'm (std)')} · ≤ ${se.ceilMax} ${L('ม. (High ceiling)', 'm (high ceiling)')}`] : null,
+    se.clear ? [L('ระยะว่างที่ต้องเว้น', 'Required clearance'), [
+      se.clear.wall ? L(`ห่างผนัง ≥ ${se.clear.wall} มม.`, `walls ≥ ${se.clear.wall} mm`) : '',
+      se.clear.side ? L(`ด้านข้าง ≥ ${se.clear.side} มม.`, `sides ≥ ${se.clear.side} mm`) : '',
+      se.clear.front ? L(`หน้าเครื่อง ≥ ${se.clear.front} มม.`, `front ≥ ${se.clear.front} mm`) : '',
+      se.clear.top ? L(`ด้านบน ≥ ${se.clear.top} มม.`, `top ≥ ${se.clear.top} mm`) : '',
+    ].filter(Boolean).join(' · ')] : null,
     se.minH ? [L('ระดับติดตั้งจากพื้น', 'Install height'), `≥ ${se.minH} ${L('ม.', 'm')}`] : null,
-    m.db != null ? [L('ระดับเสียง (H)', 'Sound pressure (H)'), `${m.db} dB(A)`] : null,
+    m.db != null ? [L('ระดับเสียง', 'Sound pressure') + (m.dbSteps ? ` (${st.join('/')})` : ' (H)'), `${(m.dbSteps || [m.db]).join(' / ')} dB(A)`] : null,
+    sp.capAt ? [L('ความเย็นที่ใช้จำลอง', 'Capacity used in simulation'), L(`SHC ${(sp.sens / 1000).toFixed(2)} kW ที่ลมเข้า ${sp0(sp)} °C ระดับพัดลมที่เลือก`, `SHC ${(sp.sens / 1000).toFixed(2)} kW at ${sp0(sp)} °C entering air, selected fan speed`)] : null,
     m.mass != null ? [L('น้ำหนัก', 'Mass'), `${m.mass} kg`] : null,
   ].filter(Boolean);
   s.appendChild(el(`<table class="tbl spec">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`));
-  if (m.cap) s.appendChild(el(`<details class="small"><summary>${L('ตารางความเย็นตามอุณหภูมิลมเข้า (Te: Auto)', 'Capacity vs. entering air (Te: Auto)')}</summary><table class="tbl"><tr><th>°CDB</th><th>TC kW</th><th>SHC kW</th></tr>${CAP_TDB.map((T, i) => `<tr><td>${T}</td><td>${m.cap[i][0]}</td><td>${m.cap[i][1]}</td></tr>`).join('')}</table></details>`));
+  if (m.cap) s.appendChild(el(`<details class="small"><summary>${m.capT ? L('ตารางความเย็นตามอุณหภูมิลมเข้า (ภายนอก 35 °CDB)', 'Capacity vs. entering air (outdoor 35 °CDB)') : L('ตารางความเย็นตามอุณหภูมิลมเข้า (Te: Auto)', 'Capacity vs. entering air (Te: Auto)')}</summary><table class="tbl"><tr><th>°CDB</th><th>TC kW</th><th>SHC kW</th></tr>${capTemps(m).map((T, i) => `<tr><td>${T}</td><td>${m.cap[i][0]}</td><td>${m.cap[i][1]}</td></tr>`).join('')}</table></details>`));
   note(s, se.angleNote);
+}
+
+/** สรุป Sizing: ภาระความเย็นสัมผัสโดยประมาณของห้อง เทียบกับเครื่องที่ติดตั้ง */
+function sizingPanel(body) {
+  const z = sizing(project);
+  const s = section(body, L('Sizing (ภาระความเย็นโดยประมาณ)', 'Sizing (estimated cooling load)'));
+  const kw = (w) => `${(w / 1000).toFixed(2)} kW`;
+  const rows = [
+    [L('ผนัง/หลังคา/กระจก', 'Envelope'), kw(z.parts.envelope)],
+    [L('ไฟแสงสว่าง', 'Lighting'), kw(z.parts.lights)],
+    [L('คน', 'People'), kw(z.parts.people)],
+    [L('แหล่งความร้อน', 'Heat sources'), kw(z.parts.sources)],
+    [L(`อากาศภายนอก ${z.oaFlow.toFixed(0)} m³/h`, `Outdoor air ${z.oaFlow.toFixed(0)} m³/h`), kw(z.parts.oa)],
+    [`<b>${L('รวมภาระสัมผัส', 'Total sensible load')}</b>`, `<b>${kw(z.load)}</b> · ${z.wPerM2.toFixed(0)} W/m² · ${z.btuPerM2.toFixed(0)} BTU/h·m²`],
+    [L('ความเย็นสัมผัสเครื่องรวม', 'Installed sensible capacity'), `${kw(z.cap)} (${L('รวม', 'total')} ${kw(z.tc)} · ${Math.round(z.tc * 3.412).toLocaleString('en-US')} BTU/h) ${L('ที่', 'at')} ${z.setpoint.toFixed(1)} °C`],
+    [L('ความเย็น / ภาระ', 'Capacity / load'), Number.isFinite(z.ratio) ? `${(z.ratio * 100).toFixed(0)} %` : '—'],
+  ];
+  s.appendChild(el(`<table class="tbl spec">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`));
+  if (z.cap > 0 && z.ratio < 1) note(s, L('ความเย็นไม่พอ — ห้องจะไม่ถึง setpoint ควรเลือกรุ่นใหญ่ขึ้นหรือเพิ่มเครื่อง', 'Undersized — the room will not reach the setpoint; choose a larger model or add units'), 'warn');
+  else if (z.cap > 0 && z.ratio > 1.6) note(s, L('ความเย็นเกินภาระมาก (> 160 %) — เครื่องอาจตัด-ต่อบ่อย/ลดความชื้นได้น้อย', 'Strongly oversized (> 160 %) — short cycling and poor dehumidification likely'), 'warn');
+  note(s, L('ภาระแฝง (ความชื้น) ไม่รวม — ใช้ SHC ของเครื่องตามตาราง Capacity ที่ setpoint · เผื่อ 10 % เมื่อแนะนำรุ่น', 'Latent (moisture) load excluded — unit SHC from the capacity table at the setpoint · 10 % margin for suggestions'));
 }
 
 function sideRoom(body) {
@@ -440,6 +482,7 @@ function sideRoom(body) {
   const l = section(body, L('ภาระความร้อนอื่น', 'Other heat loads'));
   field(l, L('ผนัง/หลังคา/กระจก', 'Walls / roof / glazing'), p.loads.envelope, v => { p.loads.envelope = v; }, { unit: 'W', step: 50, min: 0, note: L('กระจายตามพื้นที่ผิวผนังและฝ้า', 'Spread over the wall and ceiling surfaces') });
   field(l, L('ไฟแสงสว่าง', 'Lighting'), p.loads.lights, v => { p.loads.lights = v; }, { unit: 'W', step: 10, min: 0, note: L('ปล่อยที่ชั้นอากาศใต้ฝ้า', 'Released just below the ceiling') });
+  sizingPanel(body);
   const o = section(body, L('อากาศภายนอก', 'Outdoor air'));
   field(o, L('อุณหภูมิ', 'Temperature'), p.site.tOut, v => { p.site.tOut = v; }, { unit: '°C', step: 0.5 });
   field(o, 'CO2', p.site.co2Out, v => { p.site.co2Out = v; }, { unit: 'ppm', step: 10, min: 300 });

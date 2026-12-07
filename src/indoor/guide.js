@@ -24,11 +24,17 @@ export function guideHTML() {
 <tr><td>C1 — ฝังฝ้าลมออกทางเดียว · FXEQ-AV36 2.2–7.1 kW</td><td>ช่องเดียวด้านหน้าของหน้ากาก · 20°–70° (ตามเอกสาร) ค่าเริ่มต้น 40° · ซ้าย-ขวา ±45°</td><td>ครึ่งหลังของหน้ากาก</td></tr>
 <tr><td>S — แขวนใต้ฝ้า · FXHQ-AVMS 14.1–15.5 kW</td><td>หน้าเครื่อง · 0°–60° (ค่าอ้างอิง) ค่าเริ่มต้น 15°</td><td>ใต้เครื่องด้านหลัง</td></tr>
 <tr><td>D — ต่อท่อลม · FXVQ-N 14–56 kW (ตั้งพื้น)</td><td>หัวจ่ายบนฝ้า (วางได้หลายหัว กระจายลม 4 ทิศ) มุมตามหัวจ่าย</td><td>หน้ากากลมกลับบนฝ้า · เติม Fresh air ได้</td></tr>
+<tr><td>SkyAir C — FCF/FCFS-CV2S 4.1–14.1 kW</td><td>หน้ากาก 950×950 รอบทิศ · 0°–60° (ค่าอ้างอิง) · ฝ้า ≤ 2.7/3.5 ม. (รุ่น 30–48 ≤ 3.2/4.2 ม.)</td><td>หน้ากากกลางเครื่อง</td></tr>
+<tr><td>SkyAir S — FHA/FHAS-BV2S 3.8–14.1 kW</td><td>หน้าเครื่อง · 0°–60° (ค่าอ้างอิง) · ติดตั้ง 2.5–4.3 ม.</td><td>ใต้เครื่องด้านหลัง</td></tr>
+<tr><td>SkyAir D — FDF · FBA · FDBF · FDLF · FBFC 3.8–14.1 kW</td><td>หัวจ่ายบนฝ้า · อัตราลมที่ ESP มาตรฐาน (15–50 Pa, ปรับได้ถึง 150 Pa)</td><td>หน้ากากลมกลับบนฝ้า</td></tr>
 </table>
 <p>คลังรุ่นเป็น <b>รุ่นจริง Daikin VRV</b> จาก Engineering Data: ขนาดตัวเครื่อง/หน้ากาก อัตราลมทุกระดับพัดลม ความเย็นรวมและสัมผัส (SHR) ตารางความเย็นตามอุณหภูมิลมเข้า
 ระดับเสียง น้ำหนัก แรงดันสถิตภายนอก ช่วงมุมลมจ่าย และเงื่อนไขความสูงฝ้า — ดูในแท็บ <b>คุณสมบัติ → ข้อมูลรุ่น</b> และแก้อัตราลม/kW/SHR รายเครื่องได้
 ช่องลมจ่ายเป็นขนาดประมาณจากแบบ Dimensions (ใช้หาความเร็วหน้าเครื่อง) · มุมของ FXFQ/FXHQ ไม่มีในเอกสาร ใช้ค่าอ้างอิงทั่วไป ควรตรวจกับ Daikin
 · รุ่นทั่วไป (Generic) ยังเลือกได้เพื่อเปิดโปรเจกต์เก่า</p>
+<p><b>SkyAir (EDTH281713D, EDTH281931)</b>: ขนาดตัวเครื่อง อัตราลม/เสียงทุกระดับพัดลม ตาราง Capacity (TC/SHC ที่ลมเข้า 22–32 °CDB ภายนอก 35 °C) Bypass factor ESP และความสูงฝ้า
+· ความเย็นสัมผัสที่ใช้จำลอง = SHC จากตารางที่อุณหภูมิ setpoint (ระดับพัดลมต่ำลด SHC ตาม √(อัตราลม/H) โดยประมาณ) เว้นแต่แก้ kW/SHR เอง
+· <b>Sizing</b> (แท็บ ห้อง & ภายนอก และคุณสมบัติเครื่อง): ภาระสัมผัสโดยประมาณ (ผนัง ไฟ คน แหล่งความร้อน อากาศภายนอก) เทียบกับความเย็นที่ติดตั้ง พร้อมแนะนำขนาดรุ่นในซีรีส์ (เผื่อ 10 %)</p>
 
 <h3>แหล่งต่าง ๆ</h3>
 <ul>
@@ -74,11 +80,17 @@ It reports four variables: <b>air velocity</b> · <b>air temperature</b> · <b>P
 <tr><td>C1 — Single flow cassette · FXEQ-AV36 2.2–7.1 kW</td><td>One front slot · 20°–70° (data book), default 40° · left-right ±45°</td><td>Rear half of the panel</td></tr>
 <tr><td>S — Ceiling suspended · FXHQ-AVMS 14.1–15.5 kW</td><td>Front of the unit · 0°–60° (reference), default 15°</td><td>Underside, rear half</td></tr>
 <tr><td>D — Duct · FXVQ-N 14–56 kW (floor standing)</td><td>Ceiling diffusers (several, 4-way spread), angle per diffuser</td><td>Ceiling return grille · optional fresh air</td></tr>
+<tr><td>SkyAir C — FCF/FCFS-CV2S 4.1–14.1 kW</td><td>950×950 round flow panel · 0°–60° (reference) · ceiling ≤ 2.7/3.5 m (types 30–48 ≤ 3.2/4.2 m)</td><td>Centre grille</td></tr>
+<tr><td>SkyAir S — FHA/FHAS-BV2S 3.8–14.1 kW</td><td>Front of the unit · 0°–60° (reference) · installed 2.5–4.3 m</td><td>Underside, rear half</td></tr>
+<tr><td>SkyAir D — FDF · FBA · FDBF · FDLF · FBFC 3.8–14.1 kW</td><td>Ceiling diffusers · airflow at rated ESP (15–50 Pa, adjustable up to 150 Pa)</td><td>Ceiling return grille</td></tr>
 </table>
 <p>The catalogue holds <b>real Daikin VRV models</b> from their Engineering Data: unit/panel size, airflow at every fan step, total and sensible capacity (SHR),
 capacity vs. entering air temperature, sound level, mass, external static pressure, discharge-angle range and ceiling-height limits — see <b>Properties → Model data</b>;
 airflow/kW/SHR can still be overridden per unit. Outlet sizes are approximations from the dimension drawings (used for the outlet velocity) · FXFQ/FXHQ blade angles are not in the
 data books, so typical reference values are used — check with Daikin · Generic models remain selectable for older projects.</p>
+<p><b>SkyAir (EDTH281713D, EDTH281931)</b>: unit size, airflow/sound at every fan step, capacity tables (TC/SHC at 22–32 °CDB entering, outdoor 35 °C), coil bypass factor, ESP and ceiling heights
+· the sensible capacity used in the simulation is the table SHC at the setpoint (lower fan steps scale SHC by ≈ √(airflow/H)) unless kW/SHR are overridden
+· <b>Sizing</b> (Room & outdoor tab and unit properties): estimated sensible load (envelope, lights, people, sources, outdoor air) vs. installed capacity, with a size suggestion within the series (+10 %).</p>
 
 <h3>Sources</h3>
 <ul>

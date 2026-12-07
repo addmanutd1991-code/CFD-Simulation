@@ -18,7 +18,7 @@
  */
 
 import { L } from '../i18n.js';
-import { KIND_INFO, defaultModel, getModel, angleRange, fanSteps, seriesOf, outletArea } from './catalog.js';
+import { KIND_INFO, defaultModel, getModel, angleRange, fanSteps, seriesOf, outletArea, capacityAt, ACTIVITY, RHO, CP } from './catalog.js';
 
 export const FACES = ['zmin', 'xmax', 'zmax', 'xmin', 'ymax'];
 export const faceLabel = (f) => ({
@@ -117,8 +117,13 @@ export function unitSpec(o) {
   const cmm = o.cmm ?? m.fan?.[fi] ?? m.cmm, kw = o.kw ?? m.kw;
   const shr = o.shr ?? m.shr ?? 0.75;
   const aOut = outletArea(m);
+  // ความเย็นสัมผัส: ถ้าไม่ได้แก้ kW/SHR เอง และรุ่นมีตาราง Capacity → ใช้ SHC ที่อุณหภูมิลมเข้า ≈ setpoint (ลมกลับ)
+  // ปรับตามสัดส่วนอัตราลมที่ระดับพัดลมที่เลือกเทียบกับ H (ตาราง Capacity เป็นค่าที่พัดลม H)
+  const capT = o.kw == null && o.shr == null ? capacityAt(m, o.setpoint ?? 27) : null;
+  const fanRatio = m.fan?.[0] ? Math.min(1, cmm / m.fan[0]) : 1;
+  const sens = capT ? capT.shc * 1000 * Math.pow(fanRatio, 0.5) : kw * 1000 * shr;
   return {
-    model: m, series: seriesOf(m), cmm, q: cmm / 60, kw, shr, sens: kw * 1000 * shr, body: m.body.map(v => v / 1000),
+    model: m, series: seriesOf(m), cmm, q: cmm / 60, kw, shr, sens, capAt: capT, setpoint: o.setpoint ?? 27, body: m.body.map(v => v / 1000),
     aOut, vOut: aOut ? cmm / 60 / aOut : null,   // ความเร็วลมที่หน้าช่องจ่าย (ประมาณ, m/s)
   };
 }
@@ -172,7 +177,47 @@ export function validate(p) {
       errors.push(L(`${o.name}: ตัวเครื่องสูงเกินฝ้า`, `${o.name}: unit is above the ceiling`));
     if (o.type === 'unit') warns.push(...unitChecks(o, p.room));
   }
+  if (units.some(u => u.on)) {
+    const z = sizing(p);
+    if (z.ratio < 1) warns.push(L(`Sizing: ความเย็นสัมผัสของเครื่อง ${(z.cap / 1000).toFixed(2)} kW น้อยกว่าภาระโดยประมาณ ${(z.load / 1000).toFixed(2)} kW — ห้องอาจไม่ถึง setpoint`,
+      `Sizing: installed sensible capacity ${(z.cap / 1000).toFixed(2)} kW is below the estimated load ${(z.load / 1000).toFixed(2)} kW — the room may not reach the setpoint`));
+  }
   return { errors, warns };
+}
+
+/**
+ * Sizing — ประมาณภาระความร้อนสัมผัสของห้อง (W) เทียบกับความเย็นสัมผัสของเครื่องที่ติดตั้ง
+ *   ภาระ = ผนัง/หลังคา/กระจก + ไฟ + คน (ตามกิจกรรม) + แหล่งความร้อน + อากาศภายนอก (ช่องเติมอากาศ/Fresh air ของ duct)
+ *   ความเย็นสัมผัสของเครื่อง = SHC ที่ setpoint จากตาราง Capacity (หรือ kW × SHR) ที่ระดับพัดลมที่เลือก
+ *   แนะนำ: รุ่นเล็กสุดในซีรีส์เดียวกันที่ SHC ≥ ภาระที่แบ่งให้เครื่องนั้น × (1 + เผื่อ 10 %)
+ */
+export function sizing(p) {
+  const units = p.objects.filter(o => o.type === 'unit' && o.on);
+  const people = p.objects.filter(o => o.type === 'person');
+  const srcs = p.objects.filter(o => o.type === 'source');
+  const sp0 = units.length ? units.reduce((a, u) => a + u.setpoint, 0) / units.length : p.init.t;
+  const dT = Math.max(0, p.site.tOut - sp0);
+  const oaFlow = p.objects.filter(o => o.type === 'opening' && o.kind === 'supply').reduce((a, o) => a + o.flow, 0)
+    + units.filter(u => u.kind === 'duct').reduce((a, u) => a + u.oa, 0);
+  const parts = {
+    envelope: p.loads.envelope, lights: p.loads.lights,
+    people: people.reduce((a, o) => a + (ACTIVITY[o.activity]?.heat ?? 75), 0),
+    sources: srcs.reduce((a, o) => a + (o.heat || 0), 0),
+    oa: RHO * CP * oaFlow / 3600 * dT,
+  };
+  const load = Object.values(parts).reduce((a, b) => a + b, 0);
+  const cap = units.reduce((a, u) => a + unitSpec(u).sens, 0);
+  const tc = units.reduce((a, u) => { const s = unitSpec(u); return a + (s.capAt ? s.capAt.tc * 1000 : s.kw * 1000); }, 0);
+  const area = p.room.w * p.room.d;
+  return { parts, load, cap, tc, ratio: load > 0 ? cap / load : Infinity, area, wPerM2: load / area, btuPerM2: load * 3.412 / area, setpoint: sp0, oaFlow };
+}
+
+/** รุ่นเล็กสุดในซีรีส์เดียวกันที่รับภาระสัมผัส need (W) ได้ — null ถ้าไม่มี */
+export function suggestModel(o, need, models) {
+  const m = getModel(o.model);
+  if (!m || m.generic) return null;
+  const list = models.filter(x => x.series === m.series).sort((a, b) => a.kw - b.kw);
+  return list.find(x => (capacityAt(x, o.setpoint)?.shc ?? x.kw * (x.shr ?? 0.75)) * 1000 >= need) || null;
 }
 
 /** ตรวจเงื่อนไขติดตั้งตามเอกสารผู้ผลิต (ความสูงฝ้า ระดับติดตั้ง ช่วงมุมลม) — คืนรายการคำเตือน */
@@ -180,7 +225,7 @@ export function unitChecks(o, room) {
   const out = [];
   const sp = unitSpec(o), m = sp.model, se = sp.series;
   if (!se) return out;
-  const big = /FXFQ(100|125|140)/.test(m.id);
+  const big = !!se.bigRe?.test(m.id);
   const cMax = big ? se.ceilMaxL : se.ceilMax, cStd = big ? se.ceilStdL : se.ceilStd;
   if (cMax && room.h > cMax + 1e-6)
     out.push(L(`${o.name}: ฝ้าสูง ${room.h} ม. เกินที่ ${m.id} ติดตั้งได้ (≤ ${cMax} ม.)`, `${o.name}: ceiling ${room.h} m exceeds the ${m.id} limit (≤ ${cMax} m)`));

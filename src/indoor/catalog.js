@@ -10,6 +10,11 @@
  *   FXEQ-AV36  Ceiling Mounted Cassette (Single Flow) EDTFTH391860 (2018-06)
  *   FXHQ-AVMS  Ceiling Suspended                 EDTFTH391912B-TH
  *   FXVQ-N     Floor Standing Duct               EDTFTH391848
+ * รุ่นจริง Daikin SkyAir (Inverter R32, Cooling only 50 Hz):
+ *   FCF/FCFS-CV2S  Round flow cassette · FHA/FHAS-BV2S Ceiling suspended · FDF-BV2S Slim duct · FBA-BV2S Duct (middle ESP)
+ *                                                    EDTH281713D (RZF / RZFS Series, 2021)
+ *   FDBF-DV2S / FDLF-DV2S Duct low ESP (compact) · FBFC-DV2S Duct middle ESP
+ *                                                    EDTH281931 (FDBF / FDLF / FBFC + RZFC-D Series)
  * รุ่นทั่วไป (Generic, ตาม BTU) ยังเก็บไว้ท้ายตารางเพื่อเปิดโปรเจกต์เก่าได้
  *
  * หน่วย: kw = ความสามารถทำความเย็นรวมที่สภาวะมาตรฐาน (27 °CDB / 19 °CWB ภายใน, 35 °CDB ภายนอก)
@@ -19,7 +24,9 @@
  *               (cassette/cassette1: ใช้ขนาดหน้ากาก Decoration panel เพราะเป็นส่วนที่อยู่ในห้อง)
  *        unit = ขนาดตัวเครื่องจริงตามเอกสาร H × W × D (mm) · panel = หน้ากาก H × W × D (mm)
  *        outlet = ช่องลมจ่าย [ยาว, กว้าง] mm ต่อช่อง (ประมาณจากแบบ Dimensions — ใช้หาความเร็วหน้าเครื่อง)
- *        cap = ตาราง Cooling capacity (Te: Auto) [TC, SHC] kW ที่อุณหภูมิลมเข้า CAP_TDB (°CDB)
+ *        cap = ตาราง Cooling capacity [TC, SHC] kW ที่อุณหภูมิลมเข้า capT (°CDB) — ไม่ระบุ capT ใช้ CAP_TDB (VRV: Te Auto)
+ *              SkyAir: ตารางที่ภายนอก 35 °CDB แถว 22/16, 25/18, 27/19, 30/22, 32/24 °CDB/°CWB (capT = SKY_T)
+ *        bf = Bypass factor ของคอยล์ (จากหมายเหตุตาราง Capacity) · espRange = ช่วงปรับแรงดันสถิตภายนอก [min, max] Pa
  */
 
 import { L } from '../i18n.js';
@@ -62,6 +69,10 @@ export const KIND_INFO = {
 
 /** อุณหภูมิลมเข้า (°CDB) ของคอลัมน์ในตาราง cap — คู่กับ 14/16/18/19/20/22/24 °CWB */
 export const CAP_TDB = [20, 23, 26, 27, 28, 30, 32];
+/** อุณหภูมิลมเข้า (°CDB) ของตาราง SkyAir (ภายนอก 35 °CDB) — คู่กับ 16/18/19/22/24 °CWB */
+export const SKY_T = [22, 25, 27, 30, 32];
+/** แกนอุณหภูมิของตารางความเย็นของรุ่น */
+export const capTemps = (m) => m?.capT || CAP_TDB;
 
 /**
  * ข้อมูลรายซีรีส์ — มุมลมจ่าย (องศาต่ำกว่าแนวนอน ขณะทำความเย็น) และเงื่อนไขติดตั้งที่มีผลต่อการจำลอง
@@ -86,7 +97,8 @@ export const SERIES = {
     kind: 'cassette', doc: 'EDFMT391770C', fanSteps: ['H', 'HM', 'M', 'ML', 'L'],
     get title() { return L('FXFQ-AVM ฝังฝ้าลมออกรอบทิศ (Round Flow)', 'FXFQ-AVM Round flow cassette'); },
     angle: { def: 30, min: 0, max: 60, src: 'ref' },
-    ceilStd: 2.7, ceilMax: 3.5, ceilStdL: 3.2, ceilMaxL: 4.2, // รุ่น 100–140
+    ceilStd: 2.7, ceilMax: 3.5, ceilStdL: 3.2, ceilMaxL: 4.2, bigRe: /FXFQ(100|125|140)/, // รุ่น 100–140
+    get bigLabel() { return L('รุ่น 100–140', 'types 100–140'); },
     clear: { wall: 1500, floor: 2500 },
     get angleNote() {
       return L('เอกสารไม่ระบุองศาบานสวิง — ใช้ค่าอ้างอิงทั่วไป 5 ตำแหน่ง P0–P4 ≈ 0°–60° (ตรวจกับรีโมท/Daikin) · ลมออกรอบทิศ 360° เลือก All round / 4 ทาง / 3 ทาง / 2 ทาง ได้ด้วย Sealing material · ฝ้าสูงถึง 3.5 ม. (รุ่น 100–140 ถึง 4.2 ม.) สูงเกิน 2.7 ม. (3.2 ม.) ต้องตั้ง High ceiling · ห่างผนัง ≥ 1.5 ม.',
@@ -123,7 +135,66 @@ export const SERIES = {
         'Ducted unit — discharge angle depends on the diffuser, not the unit · airflow per data book at standard external static pressure (standard pulley) · sits in a plant room, ducted to the space');
     },
   },
+  // ── Daikin SkyAir (EDTH281713D / EDTH281931) ──
+  FCF: {
+    kind: 'cassette', doc: 'EDTH281713D', fanSteps: ['H', 'HM', 'M', 'ML', 'L'],
+    get title() { return L('FCF/FCFS-CV2S SkyAir ฝังฝ้าลมออกรอบทิศ (Round Flow)', 'FCF/FCFS-CV2S SkyAir Round flow cassette'); },
+    angle: { def: 30, min: 0, max: 60, src: 'ref' }, swingLR: 0,
+    ceilStd: 2.7, ceilMax: 3.5, ceilStdL: 3.2, ceilMaxL: 4.2, bigRe: /FCFS?(30|36|38|42|48)/,
+    get bigLabel() { return L('รุ่น 30–48', 'types 30–48'); },
+    clear: { wall: 1500 },
+    get angleNote() {
+      return L('เอกสารไม่ระบุองศาบานสวิง (มี Auto swing / Swing pattern) — ใช้ค่าอ้างอิงเดียวกับหน้ากาก Round flow BYCQ125EAF ≈ 0°–60° (ตรวจกับ Daikin) · ลมออกรอบทิศ / 4 / 3 / 2 ทาง (Sealing material) · ความสูงฝ้า (ตาราง 6, ลมออกรอบทิศ): รุ่น 13–24 มาตรฐาน ≤ 2.7 ม. · High 1 ถึง 3.0 · High 2 ถึง 3.5 ม. / รุ่น 30–48 ≤ 3.2 · 3.6 · 4.2 ม. (ตั้งโหมด 13(23) รหัส 0, 01/02/03) · ห่างผนัง ≥ 1.5 ม. · Bypass factor 0.18',
+        'Blade angle not given (Auto swing / swing pattern available) — reference as for the BYCQ125EAF round flow panel ≈ 0°–60° (check with Daikin) · all-round / 4 / 3 / 2-way via sealing kit · ceiling height (table 6, all-round): types 13–24 std ≤ 2.7 m · High 1 to 3.0 · High 2 to 3.5 m / types 30–48 ≤ 3.2 · 3.6 · 4.2 m (mode 13(23), first code 0, second 01/02/03) · ≥ 1.5 m from walls · bypass factor 0.18');
+    },
+  },
+  FHA: {
+    kind: 'ceiling', doc: 'EDTH281713D', fanSteps: ['H', 'HM', 'M', 'ML', 'L'],
+    get title() { return L('FHA/FHAS-BV2S SkyAir แขวนใต้ฝ้า', 'FHA/FHAS-BV2S SkyAir Ceiling suspended'); },
+    angle: { def: 15, min: 0, max: 60, src: 'ref' },
+    ceilStd: 2.7, ceilMax: 3.5, ceilStdL: 3.8, ceilMaxL: 4.3, bigRe: /FHAS?(36|38|42|48)/,
+    get bigLabel() { return L('รุ่น 36–48', 'types 36–48'); },
+    minH: 2.5, clear: { side: 30, front: 300 },
+    get angleNote() {
+      return L('เอกสารไม่ระบุองศาบานสวิง (มี Auto swing) — ใช้ค่าอ้างอิงเดียวกับ FXHQ ≈ 0°–60° (ทำความเย็นแนะนำใกล้แนวนอน) · ติดตั้งสูงจากพื้น 2.5–4.3 ม. · ด้านข้างเว้น ≥ 30 มม. หน้าเครื่องโล่ง ≥ 300 มม. · ความสูงฝ้า (ตาราง 4): รุ่น 13–30 มาตรฐาน < 2.7 ม. เพดานสูง 2.7–3.5 ม. / รุ่น 36 มาตรฐาน < 3.8 ม. เพดานสูง 3.8–4.3 ม. (โหมด 13(23) รหัส 0, 01/02) · Bypass factor 0.13–0.20',
+        'Blade angle not given (Auto swing available) — reference as FXHQ ≈ 0°–60° (near horizontal recommended for cooling) · install 2.5–4.3 m above the floor · side clearance ≥ 30 mm, ≥ 300 mm free in front · ceiling height (table 4): types 13–30 std < 2.7 m, high 2.7–3.5 m / type 36 std < 3.8 m, high 3.8–4.3 m (mode 13(23), first code 0, second 01/02) · bypass factor 0.13–0.20');
+    },
+  },
+  FDF: {
+    kind: 'duct', doc: 'EDTH281713D', fanSteps: ['H', 'L'],
+    get title() { return L('FDF-BV2S SkyAir ต่อท่อลม Slim (ESP 40 Pa)', 'FDF-BV2S SkyAir Slim duct (ESP 40 Pa)'); },
+    angle: { def: 30, min: 0, max: 80, src: 'ref' },
+    get angleNote() { return DUCT_NOTE() + L(' · FDF: ESP คงที่ 40 Pa · พัดลม 2 ระดับ · Bypass factor 0.12', ' · FDF: fixed ESP 40 Pa · 2 fan steps · bypass factor 0.12'); },
+  },
+  FBA: {
+    kind: 'duct', doc: 'EDTH281713D', fanSteps: ['H', 'M', 'L'],
+    get title() { return L('FBA-BV2S SkyAir ต่อท่อลม Middle static (50–150 Pa)', 'FBA-BV2S SkyAir Duct, middle static (50–150 Pa)'); },
+    angle: { def: 30, min: 0, max: 80, src: 'ref' },
+    get angleNote() { return DUCT_NOTE() + L(' · FBA: ESP มาตรฐาน 50 Pa ปรับได้ 50–150 Pa (Airflow auto adjustment) · Bypass factor 0.07', ' · FBA: rated ESP 50 Pa, adjustable 50–150 Pa (airflow auto adjustment) · bypass factor 0.07'); },
+  },
+  FDBF: {
+    kind: 'duct', doc: 'EDTH281931', fanSteps: ['H', 'M', 'L'],
+    get title() { return L('FDBF-DV2S SkyAir ต่อท่อลม Low static (แบบกว้าง)', 'FDBF-DV2S SkyAir Duct, low static (width compact)'); },
+    angle: { def: 30, min: 0, max: 80, src: 'ref' },
+    get angleNote() { return DUCT_NOTE() + L(' · FDBF: ESP มาตรฐาน 15 Pa ปรับได้ 15–38 Pa · Bypass factor 0.07', ' · FDBF: rated ESP 15 Pa, adjustable 15–38 Pa · bypass factor 0.07'); },
+  },
+  FDLF: {
+    kind: 'duct', doc: 'EDTH281931', fanSteps: ['H', 'M', 'L'],
+    get title() { return L('FDLF-DV2S SkyAir ต่อท่อลม Low static (แบบบาง)', 'FDLF-DV2S SkyAir Duct, low static (height compact)'); },
+    angle: { def: 30, min: 0, max: 80, src: 'ref' },
+    get angleNote() { return DUCT_NOTE() + L(' · FDLF: ESP มาตรฐาน 15 Pa ปรับได้ 15–38 Pa · ตัวเครื่องสูง 200 มม. · Bypass factor 0.07', ' · FDLF: rated ESP 15 Pa, adjustable 15–38 Pa · 200 mm high · bypass factor 0.07'); },
+  },
+  FBFC: {
+    kind: 'duct', doc: 'EDTH281931', fanSteps: ['H', 'M', 'L'],
+    get title() { return L('FBFC-DV2S SkyAir ต่อท่อลม Middle static', 'FBFC-DV2S SkyAir Duct, middle static'); },
+    angle: { def: 30, min: 0, max: 80, src: 'ref' },
+    get angleNote() { return DUCT_NOTE() + L(' · FBFC: ESP มาตรฐาน 30 Pa (13–18) / 40 Pa (24–30) / 50 Pa (36–48) ปรับได้ถึง 130–150 Pa (Airflow auto adjustment) · Bypass factor 0.07–0.08', ' · FBFC: rated ESP 30 Pa (13–18) / 40 Pa (24–30) / 50 Pa (36–48), adjustable up to 130–150 Pa (airflow auto adjustment) · bypass factor 0.07–0.08'); },
+  },
 };
+
+/** หมายเหตุร่วมของเครื่องต่อท่อลม SkyAir */
+const DUCT_NOTE = () => L('เครื่องต่อท่อซ่อนในฝ้า — มุมลมขึ้นกับหัวจ่ายที่เลือก (ไม่ใช่ตัวเครื่อง) · อัตราลมตามเอกสารที่ ESP มาตรฐาน (ท่อยาว/ESP สูงขึ้น อัตราลมจริงลดลงตาม Fan performance curve)',
+  'Concealed ducted unit — discharge angle depends on the diffuser, not the unit · airflow per data book at rated ESP (longer ducts / higher ESP reduce the real airflow per the fan performance curve)');
 
 const GEN_ANGLE = { wall: { def: 30, min: 0, max: 80, src: 'gen' }, cassette: { def: 30, min: 0, max: 80, src: 'gen' }, cassette1: { def: 40, min: 0, max: 80, src: 'gen' }, ceiling: { def: 15, min: 0, max: 80, src: 'gen' }, duct: { def: 30, min: 0, max: 80, src: 'gen' } };
 
@@ -134,6 +205,7 @@ export const angleRange = (m) => seriesOf(m)?.angle || GEN_ANGLE[m?.kind] || GEN
 /*
  * d(series, model, kw, shc, fan[], unit[H,W,D], opts)
  *   opts.panel [H,W,D], opts.mass kg, opts.db dB(A) ที่ H, opts.esp Pa, opts.outlet [ยาว, กว้าง] mm, opts.cap [[TC,SHC]×7]
+ *   opts.capT แกนอุณหภูมิของ cap · opts.bf bypass factor · opts.espRange [min,max] Pa · opts.dbSteps เสียงทุกระดับพัดลม
  */
 function d(series, id, kw, shc, fan, unit, o = {}) {
   const kind = SERIES[series].kind;
@@ -143,10 +215,32 @@ function d(series, id, kw, shc, fan, unit, o = {}) {
   return {
     id, series, kind, kw, shc, shr: +(Math.min(1, shc / kw)).toFixed(3), btu: Math.round(kw * 3412 / 100) * 100,
     cmm: fan[0], fan, body, unit, panel: o.panel || null, mass: o.mass ?? null, db: o.db ?? null, esp: o.esp ?? null,
-    outlet: o.outlet || null, cap: o.cap || null, generic: false,
-    get name() { return `Daikin ${id}`; },
+    outlet: o.outlet || null, cap: o.cap || null, capT: o.capT || null, bf: o.bf ?? null, espRange: o.espRange || null,
+    dbSteps: o.dbSteps || null, outletApprox: o.outletApprox ?? true, generic: false,
+    get name() { return `Daikin ${SERIES[series].doc.startsWith('EDTH28') ? 'SkyAir ' : 'VRV '}${id}`; },
   };
 }
+
+/*
+ * ตาราง Capacity SkyAir ที่ภายนอก 35 °CDB — [TC, SHC] kW ที่ลมเข้า 22/16 · 25/18 · 27/19 · 30/22 · 32/24 °CDB/°CWB
+ * (EDTH281713D หน้า 78–87 · EDTH281931 หน้า 53–59 — ตารางเดียวกันใช้ร่วมหลายรุ่นตามที่ระบุในเอกสาร)
+ * FCFS38/FHAS38 เอกสารให้ CSHC (สัดส่วน) × Rated SHC 8.15 / 8.33 kW — แปลงเป็น kW แล้ว
+ */
+const zip = (tc, shc) => tc.map((t, i) => [t, shc[i]]);
+const SKY = {
+  c13f: zip([3.80, 4.00, 4.10, 4.41, 4.62], [2.77, 2.77, 2.76, 2.73, 2.69]),     // FCF13
+  c13: zip([3.52, 3.71, 3.80, 4.09, 4.28], [2.57, 2.57, 2.56, 2.53, 2.49]),      // FBA/FHA/FDF/FDBF/FDLF/FBFC 13
+  c18: zip([4.97, 5.19, 5.30, 5.64, 5.86], [3.45, 3.45, 3.44, 3.39, 3.35]),
+  c24: zip([6.57, 6.85, 7.00, 7.44, 7.74], [4.55, 4.55, 4.54, 4.48, 4.42]),
+  c30: zip([8.27, 8.62, 8.80, 9.33, 9.77], [5.72, 5.72, 5.72, 5.63, 5.54]),      // FCF30 / FHA30 / FBFC30
+  c30b: zip([8.55, 8.92, 9.10, 9.65, 10.10], [5.92, 5.92, 5.92, 5.82, 5.73]),    // FBA30
+  c36: zip([9.96, 10.39, 10.60, 11.24, 11.77], [6.89, 6.89, 6.89, 6.78, 6.68]),  // FCF36 / FBA36 / FBFC36
+  c36h: zip([10.06, 10.49, 10.70, 11.34, 11.88], [6.96, 6.96, 6.96, 6.85, 6.74]), // FHA36
+  c38c: zip([10.29, 10.96, 11.30, 12.39, 13.14], [0.93, 0.99, 1.00, 1.04, 1.03].map(k => +(k * 8.15).toFixed(2))), // FCFS38
+  c38h: zip([10.33, 10.94, 11.30, 12.35, 13.06], [0.89, 0.94, 1.00, 0.99, 0.98].map(k => +(k * 8.33).toFixed(2))), // FHAS38
+  c42: zip([11.51, 12.00, 12.30, 13.09, 13.58], [8.01, 7.99, 7.96, 7.86, 7.75]),
+  c48: zip([13.19, 13.80, 14.10, 15.01, 15.61], [9.19, 9.15, 9.13, 9.01, 8.89]),
+};
 
 const aq = (w) => [w - 110, 80];          // ช่องลมจ่ายติดผนัง ~ (W − 110) × 80 mm (ประมาณจากแบบ)
 /** คลังรุ่น — Daikin ตามเอกสาร แล้วตามด้วยรุ่นทั่วไป */
@@ -198,6 +292,62 @@ export const MODELS = [
   d('FXVQ', 'FXVQ500NY1', 56.0, 44.2, [165], [1900, 1470, 720], { mass: 281, db: 62, esp: 142, cap: [[49.4, 41.7], [52.6, 45.0], [55.1, 47.7], [56.0, 44.2], [56.7, 42.7], [57.9, 39.8], [59.1, 37.1]] }),
   d('FXVQ', 'FXVQ500NY16', 56.0, 44.7, [172], [1900, 1470, 720], { mass: 306, db: 66, esp: 390, cap: [[49.4, 42.4], [52.6, 45.9], [55.1, 48.0], [56.0, 44.7], [56.7, 42.9], [57.9, 40.0], [59.1, 37.4]] }),
 
+
+  // ══ Daikin SkyAir Inverter R32 — ค่าตาม EDTH281713D / EDTH281931 · ตาราง Capacity ที่ภายนอก 35 °CDB (capT = SKY_T) ══
+  // ── FCF/FCFS-CV2S Round flow cassette · หน้ากาก BYCQ125EAF 50×950×950 (5.5 kg) ──
+  ...[
+    ['FCF13CV2S', 4.1, [23, 21, 18.5, 16, 13.5], 256, 22, [37, 34.5, 32, 29.5, 27.5], SKY.c13f],
+    ['FCF18CV2S', 5.3, [23, 21, 18.5, 16, 13.5], 256, 22, [37, 34.5, 32, 29.5, 27.5], SKY.c18],
+    ['FCF24CV2S', 7.0, [23, 21, 18.5, 16, 13.5], 256, 22, [37, 34.5, 32, 29.5, 27.5], SKY.c24],
+    ['FCF30CV2S', 8.8, [34.5, 31, 27.5, 24, 20], 298, 24, [45, 41.5, 38, 35, 32.5], SKY.c30],
+    ['FCF36CV2S', 10.6, [34.5, 31, 27.5, 24, 20], 298, 24, [45, 41.5, 38, 35, 32.5], SKY.c36],
+    ['FCFS38CV2S', 11.3, [34.5, 31, 27.5, 24, 20], 298, 24, [45, 41.5, 38, 35, 32.5], SKY.c38c],
+    ['FCF42CV2S', 12.3, [36.5, 33, 29, 25, 21], 298, 24, [46, 43, 40, 36, 32.5], SKY.c42],
+    ['FCF48CV2S', 14.1, [36.5, 33, 29, 25, 21], 298, 24, [46, 43, 40, 36, 32.5], SKY.c48],
+  ].map(([id, kw, fan, h, mass, dbs, cap]) => d('FCF', id, kw, cap[2][1], fan, [h, 840, 840],
+    { panel: [50, 950, 950], mass, db: dbs[0], dbSteps: dbs, outlet: [590, 80], cap, capT: SKY_T, bf: 0.18 })),
+
+  // ── FHA/FHAS-BV2S Ceiling suspended · ช่องลมจ่าย ≈ (W − 190) × 100 mm (ประมาณจากแบบ) ──
+  ...[
+    ['FHA13BV2S', 3.8, [15, 13.5, 12, 11, 10], 960, 25, [37, 36, 35, 33.5, 32], SKY.c13, 0.20],
+    ['FHA18BV2S', 5.3, [15, 13.5, 12, 11, 10], 960, 25, [37, 36, 35, 33.5, 32], SKY.c18, 0.20],
+    ['FHA24BV2S', 7.0, [20.5, 18.8, 17, 15.5, 14], 1270, 32, [38, 37, 36, 35, 34], SKY.c24, 0.20],
+    ['FHA30BV2S', 8.8, [20.5, 18.8, 17, 15.5, 14], 1270, 32, [38, 37, 36, 35, 34], SKY.c30, 0.13],
+    ['FHA36BV2S9', 10.7, [28, 26, 24, 22, 20], 1590, 38, [42, 40, 38, 36, 34], SKY.c36h, 0.14],
+    ['FHAS38BV2S', 11.3, [31, 29, 27, 25, 23], 1590, 38, [44, 42.5, 41, 39, 37], SKY.c38h, 0.15],
+    ['FHA42BV2S', 12.3, [31, 29, 27, 25, 23], 1590, 38, [44, 42.5, 41, 39, 37], SKY.c42, 0.15],
+    ['FHA48BV2S', 14.1, [34, 31.5, 29, 26.5, 24], 1590, 38, [46, 44, 42, 40, 38], SKY.c48, 0.17],
+  ].map(([id, kw, fan, w, mass, dbs, cap, bf]) => d('FHA', id, kw, cap[2][1], fan, [235, w, 690],
+    { mass, db: dbs[0], dbSteps: dbs, outlet: [w - 190, 100], cap, capT: SKY_T, bf })),
+
+  // ── เครื่องต่อท่อลม SkyAir (ตัวเครื่องซ่อนในฝ้า) — esp = ESP มาตรฐาน, espRange = ช่วงปรับได้ ──
+  ...[
+    ['FDF', 'FDF13BV2S', 3.8, [16, 13.5], [200, 1100, 620], 30, [38, 34], 40, null, SKY.c13, 0.12],
+    ['FDF', 'FDF18BV2S', 5.3, [16, 13.5], [200, 1100, 620], 30, [38, 34], 40, null, SKY.c18, 0.12],
+    ['FDF', 'FDF24BV2S', 7.0, [16, 13.5], [200, 1100, 620], 30, [38, 34], 40, null, SKY.c24, 0.12],
+    ['FBA', 'FBA13BV2S', 3.8, [18, 15, 12.5], [245, 1000, 800], 37, [35, 33, 31], 50, [50, 150], SKY.c13, 0.07],
+    ['FBA', 'FBA18BV2S', 5.3, [18, 15, 12.5], [245, 1000, 800], 37, [35, 33, 31], 50, [50, 150], SKY.c18, 0.07],
+    ['FBA', 'FBA24BV2S9', 7.0, [23, 19.5, 16], [245, 1000, 800], 37, [38, 35, 33], 50, [50, 150], SKY.c24, 0.07],
+    ['FBA', 'FBA30BV2S', 9.1, [32, 27, 22.5], [245, 1400, 800], 47, [38, 35.5, 33], 50, [50, 150], SKY.c30b, 0.07],
+    ['FBA', 'FBA36BV2S', 10.6, [32, 27, 22.5], [245, 1400, 800], 47, [38, 35.5, 33], 50, [50, 150], SKY.c36, 0.07],
+    ['FBA', 'FBA42BV2S', 12.3, [36, 30.5, 25], [245, 1400, 800], 47, [40, 37.5, 35], 50, [50, 150], SKY.c42, 0.07],
+    ['FBA', 'FBA48BV2S', 14.1, [36, 30.5, 25], [245, 1400, 800], 47, [40, 37.5, 35], 50, [50, 150], SKY.c48, 0.07],
+    ['FDBF', 'FDBF13DV2S', 3.8, [15, 12, 9.5], [245, 700, 800], 26, [37, 33, 25], 15, [15, 38], SKY.c13, 0.07],
+    ['FDBF', 'FDBF18DV2S', 5.3, [15, 12, 9.5], [245, 700, 800], 26, [37, 33, 25], 15, [15, 38], SKY.c18, 0.07],
+    ['FDBF', 'FDBF24DV2S', 7.0, [22.5, 20, 17.5], [245, 1000, 800], 36, [39, 35, 33], 15, [15, 38], SKY.c24, 0.07],
+    ['FDLF', 'FDLF13DV2S', 3.8, [16, 14, 12], [200, 900, 620], 28, [37, 33, 30], 15, [15, 38], SKY.c13, 0.07],
+    ['FDLF', 'FDLF18DV2S', 5.3, [16, 14, 12], [200, 900, 620], 28, [37, 33, 30], 15, [15, 38], SKY.c18, 0.07],
+    ['FDLF', 'FDLF24DV2S', 7.0, [20, 18, 16.5], [200, 1100, 620], 31, [40, 37, 34], 15, [15, 38], SKY.c24, 0.07],
+    ['FBFC', 'FBFC13DV2S', 3.8, [15.5, 12, 9], [245, 700, 800], 26, [37, 35, 30], 30, [30, 130], SKY.c13, 0.07],
+    ['FBFC', 'FBFC18DV2S', 5.3, [15.5, 12, 9], [245, 700, 800], 26, [37, 35, 30], 30, [30, 130], SKY.c18, 0.07],
+    ['FBFC', 'FBFC24DV2S', 7.0, [25, 20, 16.5], [245, 1000, 800], 36, [39, 37, 34], 40, [40, 140], SKY.c24, 0.07],
+    ['FBFC', 'FBFC30DV2S', 8.8, [25, 20, 16.5], [245, 1000, 800], 36, [39, 37, 34], 40, [40, 140], SKY.c30, 0.08],
+    ['FBFC', 'FBFC36DV2S', 10.6, [36, 30.5, 25], [245, 1400, 800], 46, [40, 37.5, 35], 50, [50, 150], SKY.c36, 0.07],
+    ['FBFC', 'FBFC42DV2S', 12.3, [36, 30.5, 25], [245, 1400, 800], 46, [40, 37.5, 35], 50, [50, 150], SKY.c42, 0.08],
+    ['FBFC', 'FBFC48DV2S', 14.1, [36, 30.5, 25], [245, 1400, 800], 46, [40, 37.5, 35], 50, [50, 150], SKY.c48, 0.07],
+  ].map(([se, id, kw, fan, unit, mass, dbs, esp, espRange, cap, bf]) => d(se, id, kw, cap[2][1], fan, unit,
+    { mass, db: dbs[0], dbSteps: dbs, esp, espRange, cap, capT: SKY_T, bf })),
+
   // ── รุ่นทั่วไป (Generic) — เก็บไว้ให้โปรเจกต์เก่าเปิดได้ ──
   g('wall', 9000, 2.6, 9.0, [800, 290, 230]),
   g('wall', 12000, 3.5, 10.5, [800, 290, 230]),
@@ -238,12 +388,12 @@ export function fanSteps(m) {
 }
 
 /**
- * ความสามารถทำความเย็นที่อุณหภูมิลมเข้า Tdb (°C) — เส้นตรงระหว่างคอลัมน์ของตาราง cap (นอกช่วงใช้ค่าขอบ)
+ * ความสามารถทำความเย็นที่อุณหภูมิลมเข้า Tdb (°C) — เส้นตรงระหว่างแถวของตาราง cap (แกน capTemps, นอกช่วงใช้ค่าขอบ)
  * คืน { tc, shc } kW หรือ null ถ้ารุ่นไม่มีตาราง
  */
 export function capacityAt(m, Tdb) {
   if (!m?.cap) return null;
-  const T = CAP_TDB;
+  const T = capTemps(m);
   if (Tdb <= T[0]) return { tc: m.cap[0][0], shc: Math.min(m.cap[0][1], m.cap[0][0]) };
   for (let i = 1; i < T.length; i++) if (Tdb <= T[i]) {
     const f = (Tdb - T[i - 1]) / (T[i] - T[i - 1]), a = m.cap[i - 1], b = m.cap[i];
