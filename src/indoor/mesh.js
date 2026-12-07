@@ -138,6 +138,15 @@ export function buildMesh(p) {
       if (!so) continue;
       const b = so.b;
       const jMid = (b.j0 + b.j1) / 2;
+      // ช่องลมจ่ายตามรุ่น (outlet ยาว, mm): ใช้เฉพาะหน้าเซลล์ช่วงกลางตามแนวยาวเครื่อง (อย่างน้อยหนึ่งเซลล์)
+      const limitLen = (fs) => {
+        const ol = (sp.model.outlet?.[0] || 0) / 1000;
+        if (!ol) return fs;
+        const lat = (i, k) => (fAx === 2 ? Math.abs(i - (b.i0 + b.i1) / 2) * hx : Math.abs(k - (b.k0 + b.k1) / 2) * hz);
+        const hl = fAx === 2 ? hx : hz;
+        const keep = fs.filter(f => lat(f.cell % sy, Math.floor(f.cell / sz)) <= Math.max(ol / 2, hl * 0.5) + 1e-9);
+        return keep.length ? keep : fs;
+      };
       const along = (i, k) => (fAx === 2 ? (k - (b.k0 + b.k1) / 2) * fDir : (i - (b.i0 + b.i1) / 2) * fDir);
       if (o.kind === 'wall') {
         retFaces = facesOf(b, 1, +1).map(f => ({ ...f, ax: 1, dir: 1 }));
@@ -149,17 +158,19 @@ export function buildMesh(p) {
           supFaces = facesOf(b, 1, -1, (i, j, k) => along(i, k) >= 0).map(f => ({ ...f, ax: 1, dir: -1 }));
         }
         if (!supFaces.length) supFaces = facesOf(b, fAx, fDir).map(f => ({ ...f, ax: fAx, dir: fDir }));
+        supFaces = limitLen(supFaces);
         supFaces.forEach(f => { f.d = dvec; });
       } else {
         retFaces = facesOf(b, 1, -1, (i, j, k) => along(i, k) < 0).map(f => ({ ...f, ax: 1, dir: -1 }));
-        supFaces = facesOf(b, fAx, fDir).map(f => ({ ...f, ax: fAx, dir: fDir, d: norm([fx * ca, -sa, fz * ca]) }));
+        supFaces = limitLen(facesOf(b, fAx, fDir).map(f => ({ ...f, ax: fAx, dir: fDir, d: norm([fx * ca, -sa, fz * ca]) })));
       }
     } else if (o.kind === 'cassette') {
       const pan = sp.body[0], half = pan / 2;
       const r = Math.min(0.3, half * 0.55);                 // หน้ากากลมกลับกลางเครื่อง
       retFaces = roomFaces('ymax', o.x - r, o.x + r, o.z - r, o.z + r);
-      const slot = Math.max(0.08, Math.min(hx, hz));        // ช่องลมจ่ายกว้างอย่างน้อยหนึ่งเซลล์
-      const off = half - slot / 2 - 0.04, len = pan * 0.62;
+      const ow = (sp.model.outlet?.[1] || 80) / 1000;
+      const slot = Math.max(ow, Math.min(hx, hz));          // ช่องลมจ่ายกว้างอย่างน้อยหนึ่งเซลล์
+      const off = half - slot / 2 - 0.04, len = sp.model.outlet ? sp.model.outlet[0] / 1000 : pan * 0.62;
       const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       for (const [sx, sz2] of sides) {
         const cx = o.x + sx * off, cz = o.z + sz2 * off;
@@ -168,6 +179,21 @@ export function buildMesh(p) {
         const d = norm([sx * ca, -sa, sz2 * ca]);
         for (const f of fs) if (!retFaces.some(g => g.f === f.f)) supFaces.push({ ...f, d });
       }
+    } else if (o.kind === 'cassette1') {
+      // ฝังฝ้าลมออกทางเดียว: หน้ากาก W × D — ช่องจ่ายยาวตามแนว W ชิดขอบด้านหน้า, ลมกลับครึ่งหลังของหน้ากาก
+      const [pw, , pd] = sp.body;
+      const along = o.rot % 180 === 0;
+      const ol = (sp.model.outlet?.[0] || pw * 1000 * 0.75) / 1000, ow = (sp.model.outlet?.[1] || 75) / 1000;
+      const slot = Math.max(ow, fAx === 2 ? hz : hx);
+      const off = pd / 2 - slot / 2 - 0.03;                 // จากกึ่งกลางไปทางหน้าเครื่อง
+      const cx = o.x + fx * off, cz = o.z + fz * off;
+      const sx = along ? ol : slot, sz2 = along ? slot : ol;
+      const d = norm([fx * ca, -sa, fz * ca]);
+      supFaces = roomFaces('ymax', cx - sx / 2, cx + sx / 2, cz - sz2 / 2, cz + sz2 / 2).map(f => ({ ...f, d }));
+      const rl = pw * 0.85, rd = pd * 0.42, rOff = -pd * 0.22;   // หน้ากากลมกลับ (ครึ่งหลัง)
+      const rx = o.x + fx * rOff, rz = o.z + fz * rOff;
+      const rsx = along ? rl : rd, rsz = along ? rd : rl;
+      retFaces = roomFaces('ymax', rx - rsx / 2, rx + rsx / 2, rz - rsz / 2, rz + rsz / 2).filter(f => !supFaces.some(g => g.f === f.f));
     } else if (o.kind === 'duct') {
       for (const q of o.diffusers) {
         const fs = roomFaces('ymax', q.x - q.w / 2, q.x + q.w / 2, q.z - q.d / 2, q.z + q.d / 2);

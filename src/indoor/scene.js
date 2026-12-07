@@ -3,10 +3,11 @@
  *
  * พิกัด (เมตร): ห้องกว้าง x ∈ [0, W], ลึก z ∈ [0, D], สูง y ∈ [0, H] — มุมห้อง (0,0,0) อยู่ซ้ายบนของแปลน
  * วัตถุ
- *   unit    {kind, model, x, z, rot, elev, angle, cmm, kw, shr, setpoint, filter, on, oa, diffusers[], ret}
+ *   unit    {kind, model, x, z, rot, elev, angle, fan, cmm, kw, shr, setpoint, filter, on, oa, diffusers[], ret}
  *           — x, z = กึ่งกลางตัวเครื่อง (duct: ไม่มีตัวเครื่องในห้อง ใช้ diffusers/ret บนฝ้า)
  *           — rot 0/90/180/270: ด้านหน้าเครื่องหันไป +z เมื่อ rot = 0
- *           — cmm/kw = null ใช้ค่าตามรุ่น · shr = สัดส่วนความร้อนสัมผัส · filter = % ประสิทธิภาพกรอง PM2.5
+ *           — fan = ระดับพัดลม 'H'|'HM'|'M'|'ML'|'L' (อัตราลมตามรุ่น) · angle = มุมลมจ่ายต่ำกว่าแนวนอน (ค่าเริ่มต้นตามซีรีส์)
+ *           — cmm/kw/shr = null ใช้ค่าตามรุ่น (shr รุ่นจริง = SHC/TC ที่ 27/19 °C) · filter = % ประสิทธิภาพกรอง PM2.5
  *           — oa = Fresh air ที่เครื่อง duct ดึงจากภายนอก (m³/h) ลมกลับจากห้องจึงน้อยกว่าลมจ่ายเท่ากับ oa
  *   person  {x, z, posture 'sit'|'stand', activity}
  *   source  {x, z, y, w, d, h, heat W, pm mg/h, co2 L/h, solid}
@@ -17,7 +18,7 @@
  */
 
 import { L } from '../i18n.js';
-import { KIND_INFO, defaultModel, getModel } from './catalog.js';
+import { KIND_INFO, defaultModel, getModel, angleRange, fanSteps, seriesOf, outletArea } from './catalog.js';
 
 export const FACES = ['zmin', 'xmax', 'zmax', 'xmin', 'ymax'];
 export const faceLabel = (f) => ({
@@ -63,7 +64,7 @@ export function makeObject(p, type, input = {}) {
     const m = defaultModel(kind);
     o = {
       ...base, kind, model: m.id, x: w / 2, z: kind === 'wall' ? m.body[2] / 2000 : d / 2, rot: 0,
-      elev: KIND_INFO.wall.elev, angle: KIND_INFO[kind].angle, cmm: null, kw: null, shr: 0.75,
+      elev: KIND_INFO.wall.elev, angle: angleRange(m).def, fan: 'H', cmm: null, kw: null, shr: null,
       setpoint: 25, filter: 30, on: true, oa: 0, diffusers: [], ret: null,
     };
     if (kind === 'ceiling') o.z = m.body[2] / 2000;
@@ -91,8 +92,10 @@ export function normalizeObject(o) {
     if (!KIND_INFO[o.kind]) o.kind = 'wall';
     if (!getModel(o.model) || getModel(o.model).kind !== o.kind) o.model = defaultModel(o.kind).id;
     o.rot = ((Math.round(num(o.rot, 0) / 90) * 90) % 360 + 360) % 360;
-    o.angle = Math.max(0, Math.min(80, num(o.angle, KIND_INFO[o.kind].angle)));
-    o.shr = Math.max(0.5, Math.min(1, num(o.shr, 0.75)));
+    const m = getModel(o.model);
+    o.angle = Math.max(0, Math.min(80, num(o.angle, angleRange(m).def)));
+    if (!fanSteps(m).includes(o.fan)) o.fan = 'H';
+    o.shr = o.shr == null || o.shr === '' ? null : Math.max(0.5, Math.min(1, +o.shr));
     o.setpoint = num(o.setpoint, 25);
     o.filter = Math.max(0, Math.min(99.97, num(o.filter, 30)));
     o.oa = Math.max(0, num(o.oa, 0));
@@ -110,8 +113,14 @@ export function normalizeObject(o) {
 /** ข้อมูลรุ่นที่ใช้คำนวณจริง (ค่าแก้ไขรายเครื่องแทนค่าตามรุ่น) */
 export function unitSpec(o) {
   const m = getModel(o.model) || defaultModel(o.kind);
-  const cmm = o.cmm ?? m.cmm, kw = o.kw ?? m.kw;
-  return { model: m, cmm, q: cmm / 60, kw, sens: kw * 1000 * o.shr, body: m.body.map(v => v / 1000) };
+  const fi = Math.max(0, fanSteps(m).indexOf(o.fan));
+  const cmm = o.cmm ?? m.fan?.[fi] ?? m.cmm, kw = o.kw ?? m.kw;
+  const shr = o.shr ?? m.shr ?? 0.75;
+  const aOut = outletArea(m);
+  return {
+    model: m, series: seriesOf(m), cmm, q: cmm / 60, kw, shr, sens: kw * 1000 * shr, body: m.body.map(v => v / 1000),
+    aOut, vOut: aOut ? cmm / 60 / aOut : null,   // ความเร็วลมที่หน้าช่องจ่าย (ประมาณ, m/s)
+  };
 }
 
 /**
@@ -161,8 +170,29 @@ export function validate(p) {
     if ('x' in o && !inside(o.x, o.z)) warns.push(L(`${o.name} อยู่นอกห้อง`, `${o.name} is outside the room`));
     if (o.type === 'unit' && o.kind === 'wall' && o.elev + unitSpec(o).body[1] > h + 1e-6)
       errors.push(L(`${o.name}: ตัวเครื่องสูงเกินฝ้า`, `${o.name}: unit is above the ceiling`));
+    if (o.type === 'unit') warns.push(...unitChecks(o, p.room));
   }
   return { errors, warns };
+}
+
+/** ตรวจเงื่อนไขติดตั้งตามเอกสารผู้ผลิต (ความสูงฝ้า ระดับติดตั้ง ช่วงมุมลม) — คืนรายการคำเตือน */
+export function unitChecks(o, room) {
+  const out = [];
+  const sp = unitSpec(o), m = sp.model, se = sp.series;
+  if (!se) return out;
+  const big = /FXFQ(100|125|140)/.test(m.id);
+  const cMax = big ? se.ceilMaxL : se.ceilMax, cStd = big ? se.ceilStdL : se.ceilStd;
+  if (cMax && room.h > cMax + 1e-6)
+    out.push(L(`${o.name}: ฝ้าสูง ${room.h} ม. เกินที่ ${m.id} ติดตั้งได้ (≤ ${cMax} ม.)`, `${o.name}: ceiling ${room.h} m exceeds the ${m.id} limit (≤ ${cMax} m)`));
+  else if (cStd && room.h > cStd + 1e-6)
+    out.push(L(`${o.name}: ฝ้าสูงเกิน ${cStd} ม. — ต้องตั้ง High ceiling ที่รีโมท (อัตราลมจริงสูงกว่าค่ามาตรฐานที่ใช้คำนวณ)`, `${o.name}: ceiling above ${cStd} m — set High ceiling at the remote controller (real airflow is higher than the rated value used)`));
+  const yLow = o.kind === 'wall' ? o.elev : o.kind === 'ceiling' ? room.h - sp.body[1] : null;
+  if (se.minH && yLow != null && yLow < se.minH - 1e-6)
+    out.push(L(`${o.name}: ใต้เครื่องสูงจากพื้น ${yLow.toFixed(2)} ม. ต่ำกว่าที่ผู้ผลิตกำหนด (≥ ${se.minH} ม.)`, `${o.name}: unit bottom ${yLow.toFixed(2)} m above the floor, below the manufacturer minimum (≥ ${se.minH} m)`));
+  const a = se.angle;
+  if (o.kind !== 'duct' && (o.angle < a.min - 1e-6 || o.angle > a.max + 1e-6))
+    out.push(L(`${o.name}: มุมลมจ่าย ${o.angle}° อยู่นอกช่วงของ ${se.title} (${a.min}°–${a.max}°)`, `${o.name}: discharge angle ${o.angle}° is outside the ${se.title} range (${a.min}°–${a.max}°)`));
+  return out;
 }
 
 /** ตัวอย่างสำเร็จรูป */
@@ -175,7 +205,7 @@ export const PRESETS = [
       p.room = { w: 7, d: 5, h: 2.7 };
       p.loads = { envelope: 900, lights: 350 };
       const add = (t, i) => p.objects.push(makeObject(p, t, i));
-      add('unit', { kind: 'cassette', model: 'GEN-C24', x: 3.5, z: 2.5 });
+      add('unit', { kind: 'cassette', model: 'FXFQ63AVM', x: 3.5, z: 2.5 });
       add('block', { name: L('โต๊ะประชุม', 'Table'), x: 3.5, z: 2.5, w: 3.6, d: 1.4, h: 0.75 });
       for (let i = 0; i < 4; i++) {
         add('person', { x: 2.15 + i * 0.9, z: 1.45, posture: 'sit', activity: 'seated' });
@@ -196,7 +226,7 @@ export const PRESETS = [
       p.loads = { envelope: 450, lights: 60 };
       p.sim.steady = false; p.sim.tOcc = 480;
       const add = (t, i) => p.objects.push(makeObject(p, t, i));
-      add('unit', { kind: 'wall', model: 'GEN-W12', x: 2, z: 0.13, elev: 2.05 });
+      add('unit', { kind: 'wall', model: 'FXAQ32BVM', x: 2, z: 0.13, elev: 2.05 });
       add('block', { name: L('เตียง', 'Bed'), x: 2, z: 2.9, w: 1.6, d: 2.0, h: 0.45 });
       add('person', { x: 1.6, z: 2.6, posture: 'sit', activity: 'seated' });
       add('person', { x: 2.4, z: 2.6, posture: 'sit', activity: 'seated' });
@@ -214,7 +244,7 @@ export const PRESETS = [
       p.site.pmOut = 65;
       const add = (t, i) => p.objects.push(makeObject(p, t, i));
       add('unit', {
-        kind: 'duct', model: 'GEN-D48', x: 5, z: 3.5, oa: 400, filter: 80,
+        kind: 'duct', model: 'FXVQ125NY1', x: 5, z: 3.5, oa: 400, filter: 80,
         diffusers: [{ x: 2.5, z: 2, w: 0.6, d: 0.6 }, { x: 7.5, z: 2, w: 0.6, d: 0.6 }, { x: 2.5, z: 5, w: 0.6, d: 0.6 }, { x: 7.5, z: 5, w: 0.6, d: 0.6 }],
         ret: { x: 5, z: 3.5, w: 1.2, d: 0.6 },
       });
@@ -239,14 +269,32 @@ export const PRESETS = [
       p.room = { w: 8, d: 6, h: 3.0 };
       p.loads = { envelope: 2500, lights: 700 };
       const add = (t, i) => p.objects.push(makeObject(p, t, i));
-      add('unit', { kind: 'ceiling', model: 'GEN-S36', x: 2.5, z: 0.35 });
-      add('unit', { kind: 'ceiling', model: 'GEN-S36', x: 5.5, z: 0.35 });
+      add('unit', { kind: 'ceiling', model: 'FXHQ125AVMS', x: 2.5, z: 0.35 });
+      add('unit', { kind: 'ceiling', model: 'FXHQ125AVMS', x: 5.5, z: 0.35 });
       add('block', { name: L('ชั้นวางของ', 'Shelf') + '-1', x: 2, z: 3.5, w: 0.5, d: 2.5, h: 1.8 });
       add('block', { name: L('ชั้นวางของ', 'Shelf') + '-2', x: 4, z: 3.5, w: 0.5, d: 2.5, h: 1.8 });
       add('block', { name: L('เคาน์เตอร์', 'Counter'), x: 6.8, z: 4.5, w: 1.6, d: 0.6, h: 1.0 });
       for (const [x, z] of [[3, 2], [5, 4.2], [6.8, 5.2], [1.2, 5.2], [3, 5.5]])
         add('person', { x, z, posture: 'stand', activity: 'standing' });
       add('opening', { name: L('ประตูหน้าร้าน', 'Shop door'), face: 'zmax', pos: 4, y: 1.05, w: 1.8, h: 2.1, kind: 'open' });
+      return p;
+    },
+  },  {
+    get name() { return L('ห้องทำงานผู้บริหาร — Single flow cassette (FXEQ)', 'Executive office — single flow cassette (FXEQ)'); },
+    build() {
+      const p = newProject();
+      p.name = L('ห้องทำงานผู้บริหาร', 'Executive office');
+      p.room = { w: 5, d: 4, h: 2.7 };
+      p.loads = { envelope: 900, lights: 120 };
+      const add = (t, i) => p.objects.push(makeObject(p, t, i));
+      add('unit', { kind: 'cassette1', model: 'FXEQ40AV36', x: 2.5, z: 0.9, rot: 0 });
+      add('block', { name: L('โต๊ะทำงาน', 'Desk'), x: 2.5, z: 2.8, w: 1.8, d: 0.8, h: 0.75 });
+      add('person', { x: 2.5, z: 3.45, posture: 'sit', activity: 'office' });
+      add('person', { x: 2.1, z: 2.0, posture: 'sit', activity: 'seated' });
+      add('person', { x: 2.9, z: 2.0, posture: 'sit', activity: 'seated' });
+      add('source', { name: 'PC', x: 3.0, z: 2.65, y: 0.75, w: 0.2, d: 0.3, h: 0.4, heat: 120 });
+      add('opening', { name: L('Fresh air', 'Fresh air'), face: 'ymax', pos: 4.3, y: 3.4, w: 0.25, h: 0.25, kind: 'supply', flow: 60, filter: 60 });
+      add('opening', { name: L('ใต้ประตู', 'Door gap'), face: 'xmax', pos: 0.8, y: 0.01, w: 0.9, h: 0.02, kind: 'open' });
       return p;
     },
   },
