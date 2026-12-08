@@ -24,7 +24,7 @@
  */
 
 import { L as tr } from './i18n.js';
-import { unitModules, unitSize, getModel, hasStand, COIL_LO, COIL_HI, suctionSides, FAN_AREA, DEFLECT_DIRS, HOOD_DIRS, elbowOpen, elbowDir } from './models.js';
+import { unitModules, unitSize, getModel, hasStand, COIL_LO, COIL_HI, suctionSides, FAN_AREA, DEFLECT_DIRS, HOOD_DIRS, elbowOpen, elbowDir, fanGroup } from './models.js';
 import { domainOf, cloneBC, slabRange, insideRect } from './scene.js';
 import { cellIndex } from './grid.js';
 
@@ -217,11 +217,11 @@ export function buildMesh(scene) {
       if (type[id] === SOLID) return;
       type[id] = SOLID; kp[id] = 0; set.add(id);
     };
-    const F = M.fan;
+    const F = M.fan, FG = front ? fanGroup(F) : null;
     const dv = front && o.deflect && o.deflect !== 'none' ? DEFLECT_DIRS[o.deflect] : null;
     if (front && L > 0) {
-      const fx = F.lx, yc = yb + F.y, hs = F.s / 2;
-      forLocal(fx - hs, fx + hs, yc - hs, yc + hs, hd, hd + L, mark(hoodSet));
+      const fx = F.lx, yc = yb + F.y, hx = FG.hw / 2, hy = FG.hh / 2;
+      forLocal(fx - hx, fx + hx, yc - hy, yc + hy, hd, hd + L, mark(hoodSet));
     }
     let elbow = null;
     if (!front && L > 0 && o.hoodType === 'elbow') {
@@ -290,25 +290,30 @@ export function buildMesh(scene) {
       };
 
       if (front) {
-        // ── พัดลมหน้าเครื่อง (+ Hood) ──
-        const fx = F.lx, yc = yb + F.y, hs = F.s / 2, lzE = hd + L, pad = h;
+        // ── พัดลมหน้าเครื่อง (+ Hood) — กลุ่มพัดลม 1 ใบ หรือหลายใบซ้อนในแนวตั้ง (VRV 7 S) ──
+        const fx = F.lx, yc = yb + F.y, hx = FG.hw / 2, hy = FG.hh / 2, lzE = hd + L, pad = h;
         const nW = dirW(0, 0, 1), nOff = nW[0] + nW[2] * sz;
         const src = id => owner[id] === g || hoodSet.has(id);
         const nCand = [];
-        forLocal(fx - hs - pad, fx + hs + pad, yc - hs - pad, yc + hs + pad, -hd, lzE + pad, (i, j, k, lx, y, lz, id) => {
+        forLocal(fx - hx - pad, fx + hx + pad, yc - hy - pad, yc + hy + pad, -hd, lzE + pad, (i, j, k, lx, y, lz, id) => {
           if (!src(id) || type[id + nOff] !== FLUID) return;
-          nCand.push({ id, f: outFace(id, i, j, k, nW[0], 0, nW[2]), du: lx - fx, dv: y - yc });
+          nCand.push({ id, f: outFace(id, i, j, k, nW[0], 0, nW[2]), du: lx - fx, dv: y - yc, y });
         });
-        nCand.sort((a, b) => Math.hypot(a.du, a.dv) - Math.hypot(b.du, b.dv));
-        let nList = L > 0 ? nCand.filter(e => Math.abs(e.du) <= hs + 1e-6 && Math.abs(e.dv) <= hs + 1e-6) : [];
+        const areaHood = FG.hw * FG.hh, areaFan = Math.PI * F.dia * F.dia / 4;
+        let nList = L > 0 ? nCand.filter(e => Math.abs(e.du) <= hx + 1e-6 && Math.abs(e.dv) <= hy + 1e-6) : [];
         if (!nList.length) {
-          // หน้ากากพัดลมกลม (หรือกริดหยาบกว่าปลาย Hood): เลือกหน้าที่ใกล้ศูนย์กลางจนพื้นที่ใกล้เคียงช่องลมออก
-          const want = L > 0 ? F.s * F.s : Math.PI * F.dia * F.dia / 4;
-          let a = 0;
-          for (const e of nCand) { if (nList.length && a + e.f[3] / 2 > want) break; nList.push(e); a += e.f[3]; }
+          // หน้ากากพัดลมกลม (หรือกริดหยาบกว่าปลาย Hood): แต่ละพัดลมเลือกหน้าที่ใกล้ศูนย์กลางของตน
+          // จนพื้นที่ใกล้เคียงช่องลมออก (มี Hood แต่กริดหยาบ: แบ่งพื้นที่ปลาย Hood เท่ากันทุกใบ)
+          const want = L > 0 ? areaHood / FG.n : areaFan, used = new Set();
+          for (const fy of FG.ys) {
+            const yy = yb + fy;
+            const list = nCand.filter(e => !used.has(e.id)).sort((a, b) => Math.hypot(a.du, a.y - yy) - Math.hypot(b.du, b.y - yy));
+            let a = 0;
+            for (const e of list) { if (a > 0 && a + e.f[3] / 2 > want) break; nList.push(e); used.add(e.id); a += e.f[3]; }
+          }
         }
         setOutflow(nList);
-        rec.fanAreaReal = L > 0 ? F.s * F.s : Math.PI * F.dia * F.dia / 4;
+        rec.fanAreaReal = L > 0 ? areaHood : FG.n * areaFan;
         if (!rec.fanFaces.length) {
           rec.active = false;
           warnings.push(tr(`${o.name}: ด้านหน้าพัดลม${L > 0 ? '/ปลาย Hood' : ''}ถูกปิดทึบ — ไม่คำนวณโมดูลนี้`, `${o.name}: the fan front${L > 0 ? ' / hood outlet' : ''} is fully blocked — module skipped`));

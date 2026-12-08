@@ -1,6 +1,6 @@
 # CDU Airflow CFD
 
-จำลองการไหลของลมร้อนจากคอยล์ร้อน (CDU) Daikin VRV 6A ในลานวางเครื่องแบบสามมิติ
+จำลองการไหลของลมร้อนจากคอยล์ร้อน (CDU) Daikin VRV 6A / VRV 7 S / VRV S Hi ฯลฯ ในลานวางเครื่องแบบสามมิติ
 หาการวนกลับของลมร้อน (hot-air recirculation) อุณหภูมิลมเข้าคอยล์รายเครื่อง และผลต่อ capacity
 ทำงานในเบราว์เซอร์ทั้งหมด · หน้าจอมีภาษา **ไทย / English** และธีม **มืด / สว่าง / ตามระบบ**
 
@@ -147,7 +147,7 @@ npm test             # ทดสอบ solver: node tools/selftest.mjs <preset> 
      **ท่อโค้ง 90°** — กำหนด **ความสูง** และ **ระยะยื่นออกด้านปากลม** ได้
      (เลือกทิศปากลม หน้า/หลัง/ซ้าย/ขวา — ซ้าย/ขวาใช้กับเครื่องโมดูลเดี่ยว) ท่อขึ้นจากเครื่อง โค้งด้านบน แล้วยื่นแนวนอนพ้นตัวเครื่อง
      ลมออกแนวนอนที่ปลายท่อ (หน้าตัดสูงเท่าความลึกเครื่อง 765 มม. ไม่เกินความสูง Hood)
-   - **VRV IV S (RXMQ4–6)**, **VRV S Hi (RSUQ7–9)** และ **Split FTKB-A (RKB09/12AV2S)** และคอยล์ร้อน Split **RKB15–24ZV2S, RKC-ZV2S, RKD-ZV2S, RKF-YV2S, RKM-YV2S, RKQ-YV2S, RKZ-YV2S, RKE-YV2S** และ CDU **Sky Air Premium RZF-DV2S/DY2S (รวม RZFS38DY2S)** และ **Sky Air Standard RZFC-EV2S/EY2S** (เป่าหน้า):
+   - **VRV IV S (RXMQ4–6)**, **VRV S Hi (RSUQ7–9)**, **VRV 7 S (RSUA7/8/9AYMS, R-32 — พัดลม 2 ใบซ้อนแนวตั้ง Hood ครอบทั้ง 2 ใบ)** และ **Split FTKB-A (RKB09/12AV2S)** และคอยล์ร้อน Split **RKB15–24ZV2S, RKC-ZV2S, RKD-ZV2S, RKF-YV2S, RKM-YV2S, RKQ-YV2S, RKZ-YV2S, RKE-YV2S** และ CDU **Sky Air Premium RZF-DV2S/DY2S (รวม RZFS38DY2S)** และ **Sky Air Standard RZFC-EV2S/EY2S** (เป่าหน้า):
      **ทิศทางลมร้อนออกจากเครื่อง** ตรง หรือเบี่ยง 45° ขึ้น/ลง/ซ้าย/ขวา (มองจากด้านหน้าเครื่อง) — แทนใบเบี่ยงลมที่ติดกับเครื่อง
      ไม่วาดรูปทรง มีลูกศรสีส้มบอกทิศ · ใส่ Hood สี่เหลี่ยมครอบหน้ากากพัดลมได้ (กำหนดความยาว) · ลมเข้าด้านหลังและด้านซ้าย
    ลากเพื่อย้าย · `Ctrl+Z` เลิกทำ
@@ -369,6 +369,7 @@ Perforate รู Ø30 มม. ระยะ 60 × 45 มม. ≈ 26%) · พั�
 
 ตารางรุ่นใน `src/models.js` (kW, อัตราลม, ขนาด, ชุดผสม 8–78 HP) มาจาก catalog EDTRTH342529A (VRV 6A),
 EDTRMT332049 (VRV IV S: RXMQ4AVE / 5BVM / 6BVM — 990 × 940 × 320 มม.) และ EDTRTH332028A / EDTRMT332104A (VRV S Hi: RSUQ4/5/6AVMS, RSUQ7/8/9AYM — 870 × 1,100 × 460 มม.)
+และ EDTRTH332549-TH (VRV 7 S: RSUA7/8/9AYMS R-32 — 20.0 / 22.4 / 24.0 kW, 1,430 × 940 × 320 มม., อัตราลม 155.5 m³/min, พัดลม 2 ใบซ้อนแนวตั้ง)
 และ EDTTH042558 (Split FTKB-A: คอยล์ร้อน RKB09AV2S 2.7 kW / RKB12AV2S 3.6 kW — 461 × 650 × 244 มม., EER ใช้ COP จาก catalog 3.09 / 3.10)
 คอยล์ร้อน Split RKB15–24ZV2S / RKC-ZV2S / RKD-ZV2S / RKF-YV2S / RKM-YV2S / RKQ-YV2S / RKZ-YV2S / RKE-YV2S จาก Specification ของแต่ละรุ่น (เฉพาะ CDU — kW, อัตราลม H, COP และขนาด H × W × D รายรุ่น)
 CDU Sky Air Premium RZF-DV2S/DY2S + RZFS38DY2S (Specification EDTH282362) และ Sky Air Standard RZFC-EV2S/EY2S (Specification RZFC-EV2S) — เฉพาะคอยล์ร้อน: kW/EER ใช้ค่าคู่กับคอยล์เย็นแบบ Cassette (FCTF / FCFC; RZFS38DY2S ใช้คู่ FCF(S)), อัตราลมและขนาด H × W × D ของคอยล์ร้อน
@@ -387,6 +388,8 @@ capacity % เทียบค่าที่ 35 °C ของ combination เด
 VRV IV S: ตาราง Cooling Capacity RXMQ4AVE, RXMQ5/6BVM (EDTRMT332049) — อากาศภายนอก 10 – 39 °CDB, คอยล์เย็น 19 °CWB, Capacity ratio 50 – 130 %
 VRV S Hi: ตาราง Cooling Capacity RSUQ7/8/9AYM (EDTRMT332104) — อากาศภายนอก 10 – 45 °CDB, คอยล์เย็น 19 °CWB, Capacity ratio 30 – 130 %
 และ RSUQ4/5/6AVMS (EDTRTH332028) · ทั้งสองซีรีส์ใช้แบบเดียวกับ VRV 6A (ค่าเริ่มต้น 100 %)
+VRV 7 S: ตาราง Cooling Capacity RSUA7/8/9AYMS (EDTRTH332549-TH) — อากาศภายนอก 10 – 39 °CDB, คอยล์เย็น 14 / 16 / 18 / 19 / 20 / 22 / 24 °CWB (เลือกได้เหมือน VRV 6A),
+Capacity ratio 30 – 130 % · สร้างตารางใหม่จาก PDF ด้วย `python3 tools/gen-vrv7s-capacity.py <PDF>`
 T ลมเข้าเกินช่วงตาราง = **Estimate (ไม่ได้อ้างอิงจาก Engineering Data)** — แสดงป้ายกำกับในแผงคุณสมบัติ ตารางผลลัพธ์ ป้ายบน 3D และ CSV
 · ประเมินแยกรายรุ่นจากเส้นแนวโน้มของตารางรุ่นนั้นเอง: เส้นตรง least-squares ผ่าน 6 จุดสุดท้ายของตาราง (อุณหภูมิสูงสุด) ต่อจากจุดสุดท้าย
   TC = ค่าต่ำกว่าระหว่างเส้นของ combination ที่เลือก กับเส้นของ combination 130 % (capacity สูงสุดของคอยล์ร้อน) · PI = เส้นของ combination ที่เลือก
@@ -413,6 +416,7 @@ src/models.js         ตารางรุ่น VRV และสมการ�
 src/vrv6a-capacity.js  ตาราง Cooling Capacity VRV 6A ตาม Combination ratio × °CWB คอยล์เย็น (สร้างจาก PDF ของ Daikin ด้วย tools/gen-vrv6a-capacity.py)
 src/vrvivs-capacity.js ตาราง Cooling Capacity VRV IV S ตาม Capacity ratio (สร้างจาก PDF ของ Daikin)
 src/vrvshi-capacity.js ตาราง Cooling Capacity VRV S Hi ตาม Capacity ratio (สร้างจาก PDF ของ Daikin)
+src/vrv7s-capacity.js  ตาราง Cooling Capacity VRV 7 S ตาม Capacity ratio × °CWB คอยล์เย็น (สร้างจาก PDF ของ Daikin ด้วย tools/gen-vrv7s-capacity.py)
 src/grid.js           เส้นกริดของโดเมน: สม่ำเสมอ / ปรับความละเอียดอัตโนมัติ
 src/mesher.js         แปลงฉากเป็นกริด + เงื่อนไขขอบของ CDU
 src/solver.js         ตัวคำนวณ CFD แบบ CPU: ลำดับงานของ kernel WebAssembly
