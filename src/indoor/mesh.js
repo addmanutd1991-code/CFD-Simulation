@@ -126,7 +126,7 @@ export function buildMesh(p) {
   const unitObjs = p.objects.filter(o => o.type === 'unit');
   for (const o of unitObjs) {
     if (!o.on) continue;
-    const sp = unitSpec(o);
+    const sp = unitSpec(o, p.site.tOut);
     const src = units.length;
     const U = { o, src, q: sp.q, oa: o.kind === 'duct' ? Math.min(o.oa / 3600, sp.q * 0.9) : 0, sens: sp.sens, kw: sp.kw, ret: [], sup: [], vSup: 0, vRet: 0 };
     const ang = o.angle * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);

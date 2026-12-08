@@ -110,8 +110,11 @@ export function normalizeObject(o) {
   return o;
 }
 
-/** ข้อมูลรุ่นที่ใช้คำนวณจริง (ค่าแก้ไขรายเครื่องแทนค่าตามรุ่น) */
-export function unitSpec(o) {
+/**
+ * ข้อมูลรุ่นที่ใช้คำนวณจริง (ค่าแก้ไขรายเครื่องแทนค่าตามรุ่น)
+ *   tOut = อุณหภูมิภายนอก (°C) — รุ่นที่มีตาราง Capacity ตามอุณหภูมิภายนอก (capO) ใช้ค่านี้ ไม่ส่งมา = ตารางที่ 35 °C
+ */
+export function unitSpec(o, tOut) {
   const m = getModel(o.model) || defaultModel(o.kind);
   const fi = Math.max(0, fanSteps(m).indexOf(o.fan));
   const cmm = o.cmm ?? m.fan?.[fi] ?? m.cmm, kw = o.kw ?? m.kw;
@@ -119,11 +122,12 @@ export function unitSpec(o) {
   const aOut = outletArea(m);
   // ความเย็นสัมผัส: ถ้าไม่ได้แก้ kW/SHR เอง และรุ่นมีตาราง Capacity → ใช้ SHC ที่อุณหภูมิลมเข้า ≈ setpoint (ลมกลับ)
   // ปรับตามสัดส่วนอัตราลมที่ระดับพัดลมที่เลือกเทียบกับ H (ตาราง Capacity เป็นค่าที่พัดลม H)
-  const capT = o.kw == null && o.shr == null ? capacityAt(m, o.setpoint ?? 27) : null;
+  const capT = o.kw == null && o.shr == null ? capacityAt(m, o.setpoint ?? 27, tOut) : null;
   const fanRatio = m.fan?.[0] ? Math.min(1, cmm / m.fan[0]) : 1;
   const sens = capT ? capT.shc * 1000 * Math.pow(fanRatio, 0.5) : kw * 1000 * shr;
   return {
     model: m, series: seriesOf(m), cmm, q: cmm / 60, kw, shr, sens, capAt: capT, setpoint: o.setpoint ?? 27, body: m.body.map(v => v / 1000),
+    tOut: capT?.tOut ?? null, pi: capT?.pi != null ? capT.pi * 1000 : null,   // กำลังไฟฟ้าระบบ (W) จากตาราง Capacity
     aOut, vOut: aOut ? cmm / 60 / aOut : null,   // ความเร็วลมที่หน้าช่องจ่าย (ประมาณ, m/s)
   };
 }
@@ -175,7 +179,7 @@ export function validate(p) {
     if ('x' in o && !inside(o.x, o.z)) warns.push(L(`${o.name} อยู่นอกห้อง`, `${o.name} is outside the room`));
     if (o.type === 'unit' && o.kind === 'wall' && o.elev + unitSpec(o).body[1] > h + 1e-6)
       errors.push(L(`${o.name}: ตัวเครื่องสูงเกินฝ้า`, `${o.name}: unit is above the ceiling`));
-    if (o.type === 'unit') warns.push(...unitChecks(o, p.room));
+    if (o.type === 'unit') warns.push(...unitChecks(o, p.room, p.site.tOut));
   }
   if (units.some(u => u.on)) {
     const z = sizing(p);
@@ -206,24 +210,24 @@ export function sizing(p) {
     oa: RHO * CP * oaFlow / 3600 * dT,
   };
   const load = Object.values(parts).reduce((a, b) => a + b, 0);
-  const cap = units.reduce((a, u) => a + unitSpec(u).sens, 0);
-  const tc = units.reduce((a, u) => { const s = unitSpec(u); return a + (s.capAt ? s.capAt.tc * 1000 : s.kw * 1000); }, 0);
+  const cap = units.reduce((a, u) => a + unitSpec(u, p.site.tOut).sens, 0);
+  const tc = units.reduce((a, u) => { const s = unitSpec(u, p.site.tOut); return a + (s.capAt ? s.capAt.tc * 1000 : s.kw * 1000); }, 0);
   const area = p.room.w * p.room.d;
   return { parts, load, cap, tc, ratio: load > 0 ? cap / load : Infinity, area, wPerM2: load / area, btuPerM2: load * 3.412 / area, setpoint: sp0, oaFlow };
 }
 
 /** รุ่นเล็กสุดในซีรีส์เดียวกันที่รับภาระสัมผัส need (W) ได้ — null ถ้าไม่มี */
-export function suggestModel(o, need, models) {
+export function suggestModel(o, need, models, tOut) {
   const m = getModel(o.model);
   if (!m || m.generic) return null;
   const list = models.filter(x => x.series === m.series).sort((a, b) => a.kw - b.kw);
-  return list.find(x => (capacityAt(x, o.setpoint)?.shc ?? x.kw * (x.shr ?? 0.75)) * 1000 >= need) || null;
+  return list.find(x => (capacityAt(x, o.setpoint, tOut)?.shc ?? x.kw * (x.shr ?? 0.75)) * 1000 >= need) || null;
 }
 
-/** ตรวจเงื่อนไขติดตั้งตามเอกสารผู้ผลิต (ความสูงฝ้า ระดับติดตั้ง ช่วงมุมลม) — คืนรายการคำเตือน */
-export function unitChecks(o, room) {
+/** ตรวจเงื่อนไขติดตั้งตามเอกสารผู้ผลิต (ความสูงฝ้า ระดับติดตั้ง ระยะว่าง ช่วงมุมลม ช่วงใช้งาน) — คืนรายการคำเตือน */
+export function unitChecks(o, room, tOut) {
   const out = [];
-  const sp = unitSpec(o), m = sp.model, se = sp.series;
+  const sp = unitSpec(o, tOut), m = sp.model, se = sp.series;
   if (!se) return out;
   const big = !!se.bigRe?.test(m.id);
   const cMax = big ? se.ceilMaxL : se.ceilMax, cStd = big ? se.ceilStdL : se.ceilStd;
@@ -234,7 +238,21 @@ export function unitChecks(o, room) {
   const yLow = o.kind === 'wall' ? o.elev : o.kind === 'ceiling' ? room.h - sp.body[1] : null;
   if (se.minH && yLow != null && yLow < se.minH - 1e-6)
     out.push(L(`${o.name}: ใต้เครื่องสูงจากพื้น ${yLow.toFixed(2)} ม. ต่ำกว่าที่ผู้ผลิตกำหนด (≥ ${se.minH} ม.)`, `${o.name}: unit bottom ${yLow.toFixed(2)} m above the floor, below the manufacturer minimum (≥ ${se.minH} m)`));
-  const a = se.angle;
+  // ระยะว่างของเครื่องติดผนัง: ใต้ฝ้า (top) และด้านข้าง (side) ตามแบบ Required space
+  if (o.kind === 'wall' && se.clear) {
+    const b = unitBox(o, room);
+    const gapTop = room.h - b[3];
+    if (se.clear.top && gapTop < se.clear.top / 1000 - 1e-6)
+      out.push(L(`${o.name}: ห่างฝ้า ${(gapTop * 1000).toFixed(0)} มม. น้อยกว่าที่ผู้ผลิตกำหนด (≥ ${se.clear.top} มม.) — ลมกลับด้านบนไม่พอ`, `${o.name}: ${(gapTop * 1000).toFixed(0)} mm below the ceiling, less than the manufacturer minimum (≥ ${se.clear.top} mm) — top return starved`));
+    const along = o.rot % 180 === 0;
+    const gapSide = along ? Math.min(b[0], room.w - b[1]) : Math.min(b[4], room.d - b[5]);
+    if (se.clear.side && gapSide < se.clear.side / 1000 - 1e-6)
+      out.push(L(`${o.name}: ห่างผนังด้านข้าง ${(gapSide * 1000).toFixed(0)} มม. น้อยกว่าที่ผู้ผลิตกำหนด (≥ ${se.clear.side} มม.)`, `${o.name}: ${(gapSide * 1000).toFixed(0)} mm from the side wall, less than the manufacturer minimum (≥ ${se.clear.side} mm)`));
+  }
+  // ช่วงใช้งาน (Operation limit) ของ Split type: ภายนอก 19.4–46 °CDB
+  if (m.capO && Number.isFinite(tOut) && (tOut < 19.4 || tOut > 46))
+    out.push(L(`${o.name}: อุณหภูมิภายนอก ${tOut} °C อยู่นอกช่วงใช้งานของ ${m.id} (19.4–46 °CDB)`, `${o.name}: outdoor ${tOut} °C is outside the ${m.id} operation limit (19.4–46 °CDB)`));
+  const a = angleRange(m);
   if (o.kind !== 'duct' && (o.angle < a.min - 1e-6 || o.angle > a.max + 1e-6))
     out.push(L(`${o.name}: มุมลมจ่าย ${o.angle}° อยู่นอกช่วงของ ${se.title} (${a.min}°–${a.max}°)`, `${o.name}: discharge angle ${o.angle}° is outside the ${se.title} range (${a.min}°–${a.max}°)`));
   return out;
@@ -340,6 +358,24 @@ export const PRESETS = [
       add('source', { name: 'PC', x: 3.0, z: 2.65, y: 0.75, w: 0.2, d: 0.3, h: 0.4, heat: 120 });
       add('opening', { name: L('Fresh air', 'Fresh air'), face: 'ymax', pos: 4.3, y: 3.4, w: 0.25, h: 0.25, kind: 'supply', flow: 60, filter: 60 });
       add('opening', { name: L('ใต้ประตู', 'Door gap'), face: 'xmax', pos: 0.8, y: 0.01, w: 0.9, h: 0.02, kind: 'open' });
+      return p;
+    },
+  },  {
+    get name() { return L('ห้องนอนคอนโด — Split type ติดผนัง (FTKC-Z)', 'Condo bedroom — split wall type (FTKC-Z)'); },
+    build() {
+      const p = newProject();
+      p.name = L('ห้องนอนคอนโด', 'Condo bedroom');
+      p.room = { w: 3.5, d: 4, h: 2.5 };
+      p.loads = { envelope: 1500, lights: 60 };
+      p.sim.steady = false; p.sim.tOcc = 480;
+      const add = (t, i) => p.objects.push(makeObject(p, t, i));
+      // เว้นใต้ฝ้า ≥ 30 มม. ตามแบบ Required space · ข้างเครื่อง ≥ 50 มม.
+      add('unit', { kind: 'wall', model: 'FTKC12ZV2S', x: 1.75, z: 0.122, elev: 2.15, angle: 25, setpoint: 26 });
+      add('block', { name: L('เตียง', 'Bed'), x: 1.75, z: 2.95, w: 1.6, d: 2.0, h: 0.45 });
+      add('person', { x: 1.4, z: 2.7, posture: 'sit', activity: 'seated' });
+      add('person', { x: 2.1, z: 2.7, posture: 'sit', activity: 'seated' });
+      add('source', { name: L('ทีวี', 'TV'), x: 1.75, z: 0.1, y: 0.9, w: 1.0, d: 0.1, h: 0.6, heat: 90 });
+      add('opening', { name: L('ใต้ประตู', 'Door gap'), face: 'xmax', pos: 3.4, y: 0.01, w: 0.8, h: 0.02, kind: 'open' });
       return p;
     },
   },
