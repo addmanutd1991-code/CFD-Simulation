@@ -10,6 +10,9 @@
  *     — เป่าลมออกด้านหน้า (side discharge) 870 × 1,100 × 460 mm ทุกรุ่น
  *     ลมเข้า: ด้านหลังและด้านซ้าย (มองจากด้านหน้า — ด้านขวาเป็นแผงบริการ/ท่อน้ำยา) · ลมออก: พัดลมหน้าเครื่อง
  *     ตำแหน่งและขนาดหน้ากากพัดลมประมาณจากแบบ Dimensions ของ catalog
+ *   VRV 7 S (RSUA7/8/9AYMS, R-32) catalog EDTRTH332549-TH — เป่าลมออกด้านหน้า 1,430 × 940 × 320 mm
+ *     พัดลม 2 ใบซ้อนกันในแนวตั้ง (fan.n = 2, fan.pitch = ระยะศูนย์กลาง) · อัตราลม 155.5 m³/min ทุกรุ่น
+ *     ตำแหน่งและขนาดหน้ากากพัดลมประมาณจากแบบ Dimensions (3D158528)
  *   Split type FTKB-A (คอยล์ร้อน RKB09/12AV2S) catalog EDTTH042558 — เป่าลมออกด้านหน้า 461 × 650 × 244 mm
  *     EER ใช้ COP ที่พิกัดจาก catalog (3.09 / 3.10)
  *   Split type คอยล์ร้อน (CDU) RKB15–24ZV2S, RKC-ZV2S, RKD-ZV2S, RKF-YV2S, RKM-YV2S, RKQ-YV2S, RKZ-YV2S, RKE-YV2S
@@ -20,10 +23,10 @@
  *     — เก็บเฉพาะคอยล์ร้อน (CDU) · kW และ EER ใช้ค่าที่จับคู่กับคอยล์เย็นแบบ Cassette (FCTF / FCFC;
  *       RZFS38DY2S ใช้คู่ FCF(S)) · อัตราลมของคอยล์ร้อนจาก Specification · ตัวเครื่อง 3 ขนาด (L / XL / XXL)
  * EER ของ VRV ใช้ค่าเฉลี่ย 3.5 ทุกรุ่น (catalog ไม่ได้ใช้ในแบบจำลองนี้) — แก้อัตราลมได้รายเครื่องในแผงคุณสมบัติ
- * VRV 6A / VRV IV S / VRV S Hi: capacity และกำลังไฟเทียบอุณหภูมิลมเข้าคอยล์ใช้ตาราง Cooling Capacity ของ Daikin
- *   (vrv6a-capacity.js 10 – 52 °C, vrvivs-capacity.js 10 – 39 °C, vrvshi-capacity.js 10 – 45 °C)
+ * VRV 6A / VRV IV S / VRV S Hi / VRV 7 S: capacity และกำลังไฟเทียบอุณหภูมิลมเข้าคอยล์ใช้ตาราง Cooling Capacity ของ Daikin
+ *   (vrv6a-capacity.js 10 – 52 °C, vrvivs-capacity.js 10 – 39 °C, vrvshi-capacity.js 10 – 45 °C, vrv7s-capacity.js 10 – 39 °C)
  *   ตาม Combination ratio ของแต่ละเครื่อง (ค่าเริ่มต้น 100 %) — เกินช่วงตารางเป็นค่าประมาณ (Estimate)
- *   VRV 6A มีตารางตามอุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็น 14 – 24 °CWB (ค่าเริ่มต้น 19 °CWB) · รุ่นอื่นมีเฉพาะ 19 °CWB
+ *   VRV 6A และ VRV 7 S มีตารางตามอุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็น 14 – 24 °CWB (ค่าเริ่มต้น 19 °CWB) · รุ่นอื่นมีเฉพาะ 19 °CWB
  *   จากเส้นแนวโน้มของตารางรุ่นนั้นเอง ไม่ได้อ้างอิงจาก Engineering Data · รุ่นอื่นใช้สมการเส้นตรงใน DEFAULT_PERF
  */
 
@@ -31,6 +34,7 @@ import { L } from './i18n.js';
 import { VRV6A_CAP } from './vrv6a-capacity.js';
 import { VRVIVS_CAP } from './vrvivs-capacity.js';
 import { VRVSHI_CAP } from './vrvshi-capacity.js';
+import { VRV7S_CAP } from './vrv7s-capacity.js';
 const EER = 3.5;
 
 /** โมดูลเดี่ยว — ความกว้างเป็นมิลลิเมตร อัตราลมเป็น m³/min */
@@ -70,6 +74,8 @@ const COMBOS = {
  *   fan.y   = ความสูงศูนย์กลางพัดลมจากฐานเครื่อง (ม.)
  *   fan.s   = ขนาดหน้ากากพัดลมสี่เหลี่ยมจัตุรัส (ม.) — ใช้เป็นหน้าตัดของ Hood
  *   fan.dia = เส้นผ่านศูนย์กลางช่องลมออกของพัดลม (ม.)
+ *   fan.n   = จำนวนพัดลมซ้อนกันในแนวตั้ง (ไม่ระบุ = 1) · fan.pitch = ระยะศูนย์กลางพัดลมในแนวตั้ง (ม.)
+ *             fan.y = ศูนย์กลางของกลุ่มพัดลม · Hood ครอบทั้งกลุ่ม (กว้าง s × สูง s + (n − 1) · pitch)
  */
 const FRONT_SERIES = {
   IVS: {
@@ -91,6 +97,15 @@ const FRONT_SERIES = {
       { id: 'RSUQ7AYM', hp: 7, kw: 20.0, cmm: 123 },
       { id: 'RSUQ8AYM', hp: 8, kw: 22.4, cmm: 123 },
       { id: 'RSUQ9AYM', hp: 9, kw: 24.0, cmm: 137 },
+    ],
+  },
+  V7S: {
+    label: 'VRV 7 S', code: 'RSUA-AYMS', h: 1430, w: 940, d: 320,
+    fan: { lx: -0.08, y: 0.78, s: 0.62, dia: 0.58, n: 2, pitch: 0.66 },
+    units: [
+      { id: 'RSUA7AYMS', hp: 7, kw: 20.0, cmm: 155.5 },
+      { id: 'RSUA8AYMS', hp: 8, kw: 22.4, cmm: 155.5 },
+      { id: 'RSUA9AYMS', hp: 9, kw: 24.0, cmm: 155.5 },
     ],
   },
   FTKB: {
@@ -178,6 +193,7 @@ export const SERIES = [
   { key: '6A', cat: 'vrv', label: 'VRV 6A', code: 'RXQ-BY1S', discharge: 'top', catalog: 'EDTRTH342529A' },
   { key: 'IVS', cat: 'vrv', label: 'VRV IV S', code: 'RXMQ', discharge: 'front', catalog: 'EDTRMT332049' },
   { key: 'SHI', cat: 'vrv', label: 'VRV S Hi', code: 'RSUQ-AVMS/AYM', discharge: 'front', catalog: 'EDTRTH332028A / EDTRMT332104A' },
+  { key: 'V7S', cat: 'vrv', label: 'VRV 7 S', code: 'RSUA-AYMS', discharge: 'front', catalog: 'EDTRTH332549-TH' },
   { key: 'FTKB', cat: 'split', label: 'Split FTKB-A', code: 'RKB-AV2S', discharge: 'front', catalog: 'EDTTH042558' },
   { key: 'RKB', cat: 'split', label: 'Split RKB-ZV2S', code: 'RKB-ZV2S', discharge: 'front', catalog: 'RKB15-24 Specification' },
   { key: 'RKC', cat: 'split', label: 'Split RKC-ZV2S', code: 'RKC-ZV2S', discharge: 'front', catalog: 'RKC-ZV2S Specification' },
@@ -216,12 +232,12 @@ function build() {
   for (const [key, sr] of Object.entries(FRONT_SERIES))
     for (const u of sr.units) {
       const eer = u.eer || EER, b = u.body || sr;
-      const spec = { hp: u.hp, kw: u.kw, cmm: u.cmm, w: b.w, fans: 1, eer };
+      const spec = { hp: u.hp, kw: u.kw, cmm: u.cmm, w: b.w, fans: b.fan.n || 1, eer };
       list.push({
         id: u.id, indoor: u.indoor || null, series: key, discharge: 'front',
         hp: u.hp, kw: u.kw, cmm: u.cmm, eer, kwScale: 1,
         modules: [u.hp], mods: [spec],
-        width: b.w, height: b.h, depth: b.d, fans: 1,
+        width: b.w, height: b.h, depth: b.d, fans: b.fan.n || 1,
         fan: { ...b.fan },
       });
     }
@@ -252,8 +268,18 @@ export const MODEL_BY_ID = Object.fromEntries(MODELS.map(m => [m.id, m]));
 
 export function getModel(id) { return MODEL_BY_ID[id] || MODEL_BY_ID.RXQ16BY1S; }
 
-/** เครื่องเป่าลมออกด้านหน้า (VRV IV S / VRV S Hi) หรือไม่ */
+/** เครื่องเป่าลมออกด้านหน้า (VRV IV S / VRV S Hi / VRV 7 S / Split) หรือไม่ */
 export function isFront(unit) { return getModel(unit.model).discharge === 'front'; }
+
+/**
+ * กลุ่มพัดลมหน้าเครื่อง (รุ่นเป่าหน้า): ศูนย์กลางพัดลมแต่ละใบ (ys = ความสูงจากฐานเครื่อง, ม.)
+ * และขนาดหน้ากากรวม hw × hh (ม.) — ใช้เป็นหน้าตัด Hood
+ */
+export function fanGroup(F) {
+  const n = F.n || 1, p = F.pitch || 0;
+  const ys = Array.from({ length: n }, (_, i) => F.y + (i - (n - 1) / 2) * p);
+  return { n, ys, hw: F.s, hh: F.s + (n - 1) * p };
+}
 
 /**
  * โมดูลของเครื่องหนึ่งชุด เรียงตามแกน x เฉพาะตัว (จากซ้ายไปขวาเมื่อมองจากด้านหน้า)
@@ -269,7 +295,7 @@ export function unitModules(unit) {
   return m.mods.map(s => {
     const w = s.w / 1000;
     const kw = s.kw * m.kwScale;
-    // VRV 6A: ใช้ตารางของทั้งระบบถ้ามี (8 – 60 HP) ไม่เช่นนั้นใช้ตารางของโมดูลเอง · VRV IV S / S Hi: ตารางตามรหัสรุ่น
+    // VRV 6A: ใช้ตารางของทั้งระบบถ้ามี (8 – 60 HP) ไม่เช่นนั้นใช้ตารางของโมดูลเอง · VRV IV S / S Hi / 7 S: ตารางตามรหัสรุ่น
     const key = m.series === '6A' ? (VRV6A_CAP.data[m.hp] ? m.hp : s.hp) : m.id;
     const cap = CAP_TABLES[m.series]?.data[key] ? { series: m.series, key, combo, wb } : null;
     const kwRef = cap ? kw * capLookup(cap.series, key, combo, CAP_RATED_T, wb).tc / capLookup(cap.series, key, 100, CAP_RATED_T).tc : kw;
@@ -282,14 +308,14 @@ export function unitModules(unit) {
 /* ───────── ตาราง Capacity ตาม Combination ratio (VRV 6A / VRV IV S) ───────── */
 
 /** ซีรีส์ → ตาราง: temps (°CDB), combos (%), data[key] = { tc, pi }[combo][temp] */
-const CAP_TABLES = { '6A': VRV6A_CAP, IVS: VRVIVS_CAP, SHI: VRVSHI_CAP };
+const CAP_TABLES = { '6A': VRV6A_CAP, IVS: VRVIVS_CAP, SHI: VRVSHI_CAP, V7S: VRV7S_CAP };
 export const COMBO_DEFAULT = 100;
 /** อุณหภูมิกระเปาะเปียกลมเข้าคอยล์เย็นที่พิกัด (°CWB) — ค่าเริ่มต้นของทุกเครื่อง */
 export const WB_DEFAULT = 19;
 /** อุณหภูมิอากาศภายนอกที่พิกัดของตาราง (°CDB) — capacity ที่ 35 °C / 19 °CWB / 100 % = kW ใน catalog */
 export const CAP_RATED_T = 35;
 /** ชื่อซีรีส์ที่แสดงคู่กับตาราง */
-export const CAP_TABLE_LABEL = { '6A': 'VRV 6A', IVS: 'VRV IV S', SHI: 'VRV S Hi' };
+export const CAP_TABLE_LABEL = { '6A': 'VRV 6A', IVS: 'VRV IV S', SHI: 'VRV S Hi', V7S: 'VRV 7 S' };
 /** ข้อความกำกับค่าที่เกินช่วงตาราง */
 export const EST_TEXT = () => L('Estimate — ไม่ได้อ้างอิงจาก Engineering Data', 'Estimate — not based on Engineering Data');
 
@@ -383,7 +409,7 @@ function slopeLS(xs, ys) {
  */
 const trendCache = new Map();
 function trendOf(tbl, key, combo, wb) {
-  const id = `${tbl === VRV6A_CAP ? '6A' : tbl === VRVIVS_CAP ? 'IVS' : 'SHI'}|${key}|${combo}|${wb}`;
+  const id = `${Object.keys(CAP_TABLES).find(k => CAP_TABLES[k] === tbl)}|${key}|${combo}|${wb}`;
   let t = trendCache.get(id);
   if (t) return t;
   const ts = tbl.temps.slice(-EST_FIT_POINTS), tMax = ts[ts.length - 1];
@@ -401,9 +427,9 @@ function trendOf(tbl, key, combo, wb) {
 }
 
 /**
- * TC / PI (kW) จากตาราง Cooling Capacity ที่คีย์ของตาราง (VRV 6A = HP ของระบบ, VRV IV S / S Hi = รหัสรุ่น),
+ * TC / PI (kW) จากตาราง Cooling Capacity ที่คีย์ของตาราง (VRV 6A = HP ของระบบ, VRV IV S / S Hi / 7 S = รหัสรุ่น),
  * Combination ratio (%) อุณหภูมิลมเข้าคอยล์ร้อน T (°CDB) และลมเข้าคอยล์เย็น wb (°CWB, ค่าเริ่มต้น 19 —
- * VRV 6A มี 14 – 24 °CWB · รุ่นอื่นมีเฉพาะ 19 °CWB)
+ * VRV 6A / VRV 7 S มี 14 – 24 °CWB · รุ่นอื่นมีเฉพาะ 19 °CWB)
  *   T ≤ ค่าสูงสุดของตาราง: ค่าจากตาราง (est = false)
  *   T > ค่าสูงสุดของตาราง: Estimate (est = true) — ไม่ได้อ้างอิงจาก Engineering Data
  *     ต่อเส้นแนวโน้มของตารางรุ่นนั้นเอง (ดู trendOf)

@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EST_TEXT, unitModules, unitSize, getModel, hasStand, COIL_LO, COIL_HI, suctionSides, DEFLECT_DIRS, HOOD_DIRS, elbowOpen, elbowDir } from './models.js';
+import { EST_TEXT, unitModules, unitSize, getModel, hasStand, COIL_LO, COIL_HI, suctionSides, DEFLECT_DIRS, HOOD_DIRS, elbowOpen, elbowDir, fanGroup } from './models.js';
 import { cduFootprint, slabRange, insideRect, objectBounds } from './scene.js';
 import { rgb } from './colormap.js';
 import { axisLocator } from './grid.js';
@@ -397,21 +397,24 @@ export class Viewer {
       body.position.set((m.x0 + m.x1) / 2, yb + sz.h / 2, 0);
       body.castShadow = body.receiveShadow = true;
       g.add(body);
-      const fx = F.lx, yc = yb + F.y, rf = F.dia / 2;
-      const grille = new THREE.Mesh(new THREE.PlaneGeometry(F.s, F.s), new THREE.MeshStandardMaterial({ color: 0xd5dade, roughness: 0.6 }));
-      grille.position.set(fx, yc, hd + 0.003);
-      g.add(grille);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(rf, 40), fanMat);
-      disc.position.set(fx, yc, hd + 0.006);
-      g.add(disc);
-      for (const k of [0.38, 0.68, 0.97]) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(rf * k - 0.012, rf * k, 48), guardMat);
-        ring.position.set(fx, yc, hd + 0.012);
-        g.add(ring);
+      const fx = F.lx, yc = yb + F.y, rf = F.dia / 2, FG = fanGroup(F);
+      const grilleMat = new THREE.MeshStandardMaterial({ color: 0xd5dade, roughness: 0.6 });
+      for (const fy of FG.ys) {
+        const grille = new THREE.Mesh(new THREE.PlaneGeometry(F.s, F.s), grilleMat);
+        grille.position.set(fx, yb + fy, hd + 0.003);
+        g.add(grille);
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(rf, 40), fanMat);
+        disc.position.set(fx, yb + fy, hd + 0.006);
+        g.add(disc);
+        for (const k of [0.38, 0.68, 0.97]) {
+          const ring = new THREE.Mesh(new THREE.RingGeometry(rf * k - 0.012, rf * k, 48), guardMat);
+          ring.position.set(fx, yb + fy, hd + 0.012);
+          g.add(ring);
+        }
       }
-      // Hood: ท่อสี่เหลี่ยมหน้าตัดเท่าหน้ากากพัดลม ยื่นออกด้านหน้า
+      // Hood: ท่อสี่เหลี่ยมหน้าตัดเท่าหน้ากากพัดลม (ทั้งกลุ่ม) ยื่นออกด้านหน้า
       if (L > 0) {
-        const hood = new THREE.Mesh(new THREE.BoxGeometry(F.s, F.s, L), [hoodMat, hoodMat, hoodMat, hoodMat, hidden, hidden]);
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(FG.hw, FG.hh, L), [hoodMat, hoodMat, hoodMat, hoodMat, hidden, hidden]);
         hood.position.set(fx, yc, hd + L / 2);
         hood.castShadow = true;
         g.add(hood);
@@ -1155,7 +1158,7 @@ export class Viewer {
         // ปากลมหน้าเครื่อง / ปลาย Hood / ระนาบเอียงของใบเบี่ยง — ปล่อยอนุภาคถัดออกไปตามทิศลำลม
         const F = M.fan, dv = o.deflect && o.deflect !== 'none' ? DEFLECT_DIRS[o.deflect] : [0, 0, 0];
         const k = dv[0] || dv[1] ? Math.SQRT1_2 : 0, n = dv[0] || dv[1] ? Math.SQRT1_2 : 1, off = 0.4;
-        s.push(W(F.lx + dv[0] * k * off, yb + F.y + dv[1] * k * off, sz.d / 2 + L + n * off));
+        for (const fy of fanGroup(F).ys) s.push(W(F.lx + dv[0] * k * off, yb + fy + dv[1] * k * off, sz.d / 2 + L + n * off));
       } else if (L > 0 && o.hoodType === 'elbow') {
         const [vx, vz] = HOOD_DIRS[elbowDir(o)], yo = yb + sz.h + L - elbowOpen(o) / 2, out = Math.max(0, o.hoodOut || 0) + 0.4;
         if (vx) s.push(W(vx * (sz.w / 2 + out), yo, 0));
