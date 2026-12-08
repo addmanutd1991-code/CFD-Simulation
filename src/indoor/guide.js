@@ -27,12 +27,16 @@ export function guideHTML() {
 <tr><td>SkyAir C — FCF/FCFS-CV2S 4.1–14.1 kW</td><td>หน้ากาก 950×950 รอบทิศ · 0°–60° (ค่าอ้างอิง) · ฝ้า ≤ 2.7/3.5 ม. (รุ่น 30–48 ≤ 3.2/4.2 ม.)</td><td>หน้ากากกลางเครื่อง</td></tr>
 <tr><td>SkyAir S — FHA/FHAS-BV2S 3.8–14.1 kW</td><td>หน้าเครื่อง · 0°–60° (ค่าอ้างอิง) · ติดตั้ง 2.5–4.3 ม.</td><td>ใต้เครื่องด้านหลัง</td></tr>
 <tr><td>SkyAir D — FDF · FBA · FDBF · FDLF · FBFC 3.8–14.1 kW</td><td>หัวจ่ายบนฝ้า · อัตราลมที่ ESP มาตรฐาน (15–50 Pa, ปรับได้ถึง 150 Pa)</td><td>หน้ากากลมกลับบนฝ้า</td></tr>
+<tr><td>Split W — FTKC-Z · FTKQ-Y · FTKF-Y 2.7–7.1 kW</td><td>ใต้หน้าเครื่อง · 5°–40° (รุ่น 24 FTKC/FTKF บานคู่ 15°–50°) ค่าเริ่มต้น 25° · ซ้าย-ขวา ±45°</td><td>ด้านบน (เว้นใต้ฝ้า ≥ 30 มม.)</td></tr>
+<tr><td>Split W — FTKM-Y 2.7–7.1 kW (บานคู่)</td><td>ใต้หน้าเครื่อง · ≈ 0°–45° (เอกสาร 40°→85° ตามแนวอ้างอิง Daikin) · ซ้าย-ขวา ±35°</td><td>ด้านบน (เว้นใต้ฝ้า ≥ 30 มม.)</td></tr>
 </table>
 <p>คลังรุ่นเป็น <b>รุ่นจริง Daikin VRV</b> จาก Engineering Data: ขนาดตัวเครื่อง/หน้ากาก อัตราลมทุกระดับพัดลม ความเย็นรวมและสัมผัส (SHR) ตารางความเย็นตามอุณหภูมิลมเข้า
 ระดับเสียง น้ำหนัก แรงดันสถิตภายนอก ช่วงมุมลมจ่าย และเงื่อนไขความสูงฝ้า — ดูในแท็บ <b>คุณสมบัติ → ข้อมูลรุ่น</b> และแก้อัตราลม/kW/SHR รายเครื่องได้
 ช่องลมจ่ายเป็นขนาดประมาณจากแบบ Dimensions (ใช้หาความเร็วหน้าเครื่อง) · มุมของ FXFQ/FXHQ ไม่มีในเอกสาร ใช้ค่าอ้างอิงทั่วไป ควรตรวจกับ Daikin
 · รุ่นทั่วไป (Generic) ยังเลือกได้เพื่อเปิดโปรเจกต์เก่า</p>
 <p><b>SkyAir (EDTH281713D, EDTH281931)</b>: ขนาดตัวเครื่อง อัตราลม/เสียงทุกระดับพัดลม ตาราง Capacity (TC/SHC ที่ลมเข้า 22–32 °CDB ภายนอก 35 °C) Bypass factor ESP และความสูงฝ้า
+· <b>Split type ติดผนัง (EDTTH042506, 042337, 042410, 042403)</b>: ตาราง Capacity TC/SHC/กำลังไฟฟ้า ครบตามลมเข้า 20–32 °CDB และภายนอก 20–40 °CDB — ความเย็นที่ใช้จำลองคิดตามอุณหภูมิภายนอกของโปรเจกต์ (แท็บ ห้อง & ภายนอก)
+· ความชื้นที่ดึงออก (L/h) มอเตอร์พัดลม ระยะว่างใต้ฝ้า/ข้างเครื่อง (ตรวจและเตือน) และช่วงใช้งาน 19.4–46 °CDB
 · ความเย็นสัมผัสที่ใช้จำลอง = SHC จากตารางที่อุณหภูมิ setpoint (ระดับพัดลมต่ำลด SHC ตาม √(อัตราลม/H) โดยประมาณ) เว้นแต่แก้ kW/SHR เอง
 · <b>Sizing</b> (แท็บ ห้อง & ภายนอก และคุณสมบัติเครื่อง): ภาระสัมผัสโดยประมาณ (ผนัง ไฟ คน แหล่งความร้อน อากาศภายนอก) เทียบกับความเย็นที่ติดตั้ง พร้อมแนะนำขนาดรุ่นในซีรีส์ (เผื่อ 10 %)</p>
 
@@ -83,12 +87,16 @@ It reports four variables: <b>air velocity</b> · <b>air temperature</b> · <b>P
 <tr><td>SkyAir C — FCF/FCFS-CV2S 4.1–14.1 kW</td><td>950×950 round flow panel · 0°–60° (reference) · ceiling ≤ 2.7/3.5 m (types 30–48 ≤ 3.2/4.2 m)</td><td>Centre grille</td></tr>
 <tr><td>SkyAir S — FHA/FHAS-BV2S 3.8–14.1 kW</td><td>Front of the unit · 0°–60° (reference) · installed 2.5–4.3 m</td><td>Underside, rear half</td></tr>
 <tr><td>SkyAir D — FDF · FBA · FDBF · FDLF · FBFC 3.8–14.1 kW</td><td>Ceiling diffusers · airflow at rated ESP (15–50 Pa, adjustable up to 150 Pa)</td><td>Ceiling return grille</td></tr>
+<tr><td>Split W — FTKC-Z · FTKQ-Y · FTKF-Y 2.7–7.1 kW</td><td>Under the front · 5°–40° (FTKC/FTKF 24 dual flaps 15°–50°), default 25° · left-right ±45°</td><td>Top (≥ 30 mm below the ceiling)</td></tr>
+<tr><td>Split W — FTKM-Y 2.7–7.1 kW (dual flaps)</td><td>Under the front · ≈ 0°–45° (data book 40°→85° on Daikin datum) · left-right ±35°</td><td>Top (≥ 30 mm below the ceiling)</td></tr>
 </table>
 <p>The catalogue holds <b>real Daikin VRV models</b> from their Engineering Data: unit/panel size, airflow at every fan step, total and sensible capacity (SHR),
 capacity vs. entering air temperature, sound level, mass, external static pressure, discharge-angle range and ceiling-height limits — see <b>Properties → Model data</b>;
 airflow/kW/SHR can still be overridden per unit. Outlet sizes are approximations from the dimension drawings (used for the outlet velocity) · FXFQ/FXHQ blade angles are not in the
 data books, so typical reference values are used — check with Daikin · Generic models remain selectable for older projects.</p>
 <p><b>SkyAir (EDTH281713D, EDTH281931)</b>: unit size, airflow/sound at every fan step, capacity tables (TC/SHC at 22–32 °CDB entering, outdoor 35 °C), coil bypass factor, ESP and ceiling heights
+· <b>Split wall type (EDTTH042506, 042337, 042410, 042403)</b>: full TC/SHC/power-input tables over entering air 20–32 °CDB and outdoor 20–40 °CDB — the simulation uses the project outdoor temperature
+· moisture removal (L/h), fan motor, clearance below the ceiling / at the sides (checked) and operation limit 19.4–46 °CDB
 · the sensible capacity used in the simulation is the table SHC at the setpoint (lower fan steps scale SHC by ≈ √(airflow/H)) unless kW/SHR are overridden
 · <b>Sizing</b> (Room & outdoor tab and unit properties): estimated sensible load (envelope, lights, people, sources, outdoor air) vs. installed capacity, with a size suggestion within the series (+10 %).</p>
 

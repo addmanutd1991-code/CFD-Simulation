@@ -340,7 +340,7 @@ function sideObject(body) {
 }
 
 function sideUnit(body, o, num) {
-  const sp = unitSpec(o);
+  const sp = unitSpec(o, project.site.tOut);
   const t = section(body, L('ประเภทและรุ่น', 'Type and model'));
   field(t, L('ประเภทเครื่อง', 'Unit type'), o.kind, v => {
     const fresh = makeObject(project, 'unit', { kind: v, x: o.x, z: o.z });
@@ -350,7 +350,8 @@ function sideUnit(body, o, num) {
   field(t, L('รุ่น', 'Model'), o.model, v => {
     const prev = getModel(o.model), next = getModel(v);
     o.model = v;
-    if (prev?.series !== next?.series) o.angle = angleRange(next).def;
+    const ra = angleRange(prev), rb = angleRange(next);
+    if (prev?.series !== next?.series || ra.min !== rb.min || ra.max !== rb.max) o.angle = rb.def;
     if (!fanSteps(next).includes(o.fan)) o.fan = 'H';
   }, { type: 'select', wide: true, options: modelsOf(o.kind).map(m => [m.id, `${m.name} · ${m.kw} kW · ${m.btu.toLocaleString('en-US')} BTU/h`]) });
   const m = getModel(o.model);
@@ -403,11 +404,11 @@ function sideUnit(body, o, num) {
   if (o.kind === 'duct') num(a, 'Fresh air', 'oa', 'm³/h', { step: 10, min: 0, note: L('ดึงอากาศภายนอกผสมก่อนเข้าคอยล์ (ห้องต้องมีช่องระบาย)', 'Outdoor air mixed before the coil (room needs a relief path)') });
   note(a, L(`อัตราลม ${(sp.q * 3600).toFixed(0)} m³/h · ความเย็นสัมผัส ${(sp.sens / 1000).toFixed(2)} kW`, `Airflow ${(sp.q * 3600).toFixed(0)} m³/h · sensible cooling ${(sp.sens / 1000).toFixed(2)} kW`)
     + (sp.vOut ? L(` · ความเร็วลมหน้าช่องจ่าย ≈ ${sp.vOut.toFixed(1)} m/s`, ` · outlet face velocity ≈ ${sp.vOut.toFixed(1)} m/s`) : ''));
-  for (const w of unitChecks(o, project.room)) note(a, w, 'warn');
+  for (const w of unitChecks(o, project.room, project.site.tOut)) note(a, w, 'warn');
   // Sizing รายเครื่อง: ภาระที่แบ่งให้ตามสัดส่วนความเย็นสัมผัส เทียบกับรุ่นในซีรีส์เดียวกัน
   const z = sizing(project);
   if (o.on && z.cap > 0 && !m.generic) {
-    const need = z.load * sp.sens / z.cap * 1.1, sug = suggestModel(o, need, MODELS);
+    const need = z.load * sp.sens / z.cap * 1.1, sug = suggestModel(o, need, MODELS, project.site.tOut);
     const txt = L(`Sizing: ภาระที่เครื่องนี้รับ ≈ ${(z.load * sp.sens / z.cap / 1000).toFixed(2)} kW (เผื่อ 10 % = ${(need / 1000).toFixed(2)} kW) · ความเย็นสัมผัสเครื่อง ${(sp.sens / 1000).toFixed(2)} kW`,
       `Sizing: load share ≈ ${(z.load * sp.sens / z.cap / 1000).toFixed(2)} kW (+10 % = ${(need / 1000).toFixed(2)} kW) · unit sensible ${(sp.sens / 1000).toFixed(2)} kW`)
       + (sug && sug.id !== m.id ? L(` → แนะนำ ${sug.id} (${sug.kw} kW)`, ` → suggest ${sug.id} (${sug.kw} kW)`) : !sug ? L(' → รุ่นใหญ่สุดของซีรีส์ยังไม่พอ ควรเพิ่มจำนวนเครื่อง', ' → even the largest size is short; add units') : L(' → ขนาดเหมาะสม', ' → size OK'));
@@ -423,17 +424,20 @@ function modelSheet(body, m, sp) {
   const s = section(body, L('ข้อมูลรุ่น (Engineering Data)', 'Model data (Engineering Data)'));
   const dim = (a) => a ? `${a[1].toLocaleString('en-US')} × ${a[0].toLocaleString('en-US')} × ${a[2].toLocaleString('en-US')}` : '—';
   const st = fanSteps(m);
+  const ar = angleRange(m);
   const rows = [
     [L('เอกสาร', 'Document'), `${se.doc}`],
     [L('ตัวเครื่อง W × H × D', 'Unit W × H × D'), `${dim(m.unit)} mm`],
     m.panel ? [L('หน้ากาก W × H × D', 'Panel W × H × D'), `${dim(m.panel)} mm`] : null,
     [L('ความเย็นรวม / สัมผัส', 'Total / sensible'), `${m.kw} / ${m.shc} kW · SHR ${m.shr.toFixed(2)}`],
     m.bf != null ? [L('Bypass factor คอยล์', 'Coil bypass factor'), `${m.bf}`] : null,
+    m.moist != null ? [L('ความชื้นที่ดึงออก (ภาระแฝง)', 'Moisture removal (latent)'), `${m.moist} L/h · ≈ ${(m.moist * 2450 / 3600).toFixed(2)} kW`] : null,
     [L('อัตราลม', 'Airflow') + ` (${st.join('/')})`, `${m.fan.join(' / ')} m³/min`],
     m.esp != null ? [L('แรงดันสถิตภายนอก (มาตรฐาน)', 'Ext. static pressure (std)'), `${m.esp} Pa${m.espRange ? ` · ${L('ปรับได้', 'adjustable')} ${m.espRange[0]}–${m.espRange[1]} Pa` : ''}`] : null,
     m.outlet ? [L('ช่องลมจ่าย (ประมาณจากแบบ)', 'Supply outlet (approx. from drawing)'), `${m.kind === 'cassette' ? '4 × ' : ''}${m.outlet[0]} × ${m.outlet[1]} mm · ≈ ${sp.vOut.toFixed(1)} m/s`] : null,
-    [L('มุมลมจ่าย ขณะทำความเย็น', 'Cooling discharge angle'), `${se.angle.min}°–${se.angle.max}° ${L('ต่ำกว่าแนวนอน', 'below horizontal')}${se.angle.src === 'ref' ? ' (' + L('อ้างอิง', 'reference') + ')' : ''}`],
-    se.swingLR ? [L('บานปรับซ้าย-ขวา', 'Left-right swing'), `±${se.swingLR}°`] : null,
+    [L('มุมลมจ่าย ขณะทำความเย็น', 'Cooling discharge angle'), `${ar.min}°–${ar.max}° ${L('ต่ำกว่าแนวนอน', 'below horizontal')}${ar.src === 'ref' ? ' (' + L('อ้างอิง', 'reference') + ')' : ''}`
+      + (m.flaps ? ` · ${m.flaps === 2 ? L('บานสวิงคู่', 'dual flaps') : L('บานสวิงเดี่ยว', 'single flap')}` : '')],
+    se.swingLR ? [L('บานปรับซ้าย-ขวา', 'Left-right swing'), `±${se.swingLR}°${se.swingLRManual ? ' (' + L('ปรับด้วยมือ', 'manual') + ')' : ''}`] : null,
     se.ceilMax ? [L('ความสูงฝ้า', 'Ceiling height'), se.bigRe?.test(m.id)
       ? `≤ ${se.ceilStdL} ${L('ม. (มาตรฐาน)', 'm (std)')} · ≤ ${se.ceilMaxL} ${L('ม. (High ceiling)', 'm (high ceiling)')} — ${se.bigLabel}`
       : `≤ ${se.ceilStd} ${L('ม. (มาตรฐาน)', 'm (std)')} · ≤ ${se.ceilMax} ${L('ม. (High ceiling)', 'm (high ceiling)')}`] : null,
@@ -441,15 +445,21 @@ function modelSheet(body, m, sp) {
       se.clear.wall ? L(`ห่างผนัง ≥ ${se.clear.wall} มม.`, `walls ≥ ${se.clear.wall} mm`) : '',
       se.clear.side ? L(`ด้านข้าง ≥ ${se.clear.side} มม.`, `sides ≥ ${se.clear.side} mm`) : '',
       se.clear.front ? L(`หน้าเครื่อง ≥ ${se.clear.front} มม.`, `front ≥ ${se.clear.front} mm`) : '',
-      se.clear.top ? L(`ด้านบน ≥ ${se.clear.top} มม.`, `top ≥ ${se.clear.top} mm`) : '',
+      se.clear.top ? L(`ด้านบน ≥ ${se.clear.top} มม.`, `top ≥ ${se.clear.top} mm`) + (se.clear.topRec ? L(` (แนะนำ ${se.clear.topRec})`, ` (${se.clear.topRec} recommended)`) : '') : '',
     ].filter(Boolean).join(' · ')] : null,
     se.minH ? [L('ระดับติดตั้งจากพื้น', 'Install height'), `≥ ${se.minH} ${L('ม.', 'm')}`] : null,
+    m.capO ? [L('ช่วงใช้งาน (Operation limit)', 'Operation limit'), L('ภายนอก 19.4–46 °CDB · ภายใน 14–23 °CWB (ถึง 28 °CWB ช่วง Pull-down)', 'outdoor 19.4–46 °CDB · indoor 14–23 °CWB (28 °CWB during pull-down)')] : null,
+    m.motor != null ? [L('มอเตอร์พัดลม', 'Fan motor'), `${m.motor} W`] : null,
     m.db != null ? [L('ระดับเสียง', 'Sound pressure') + (m.dbSteps ? ` (${st.join('/')})` : ' (H)'), `${(m.dbSteps || [m.db]).join(' / ')} dB(A)`] : null,
-    sp.capAt ? [L('ความเย็นที่ใช้จำลอง', 'Capacity used in simulation'), L(`SHC ${(sp.sens / 1000).toFixed(2)} kW ที่ลมเข้า ${sp0(sp)} °C ระดับพัดลมที่เลือก`, `SHC ${(sp.sens / 1000).toFixed(2)} kW at ${sp0(sp)} °C entering air, selected fan speed`)] : null,
+    sp.capAt ? [L('ความเย็นที่ใช้จำลอง', 'Capacity used in simulation'), L(`SHC ${(sp.sens / 1000).toFixed(2)} kW (TC ${sp.capAt.tc.toFixed(2)} kW) ที่ลมเข้า ${sp0(sp)} °C${sp.tOut != null ? ` ภายนอก ${sp.tOut} °C` : ''} ระดับพัดลมที่เลือก`, `SHC ${(sp.sens / 1000).toFixed(2)} kW (TC ${sp.capAt.tc.toFixed(2)} kW) at ${sp0(sp)} °C entering air${sp.tOut != null ? `, outdoor ${sp.tOut} °C` : ''}, selected fan speed`)
+      + (sp.pi != null ? L(` · กำลังไฟฟ้าระบบ ≈ ${(sp.pi / 1000).toFixed(2)} kW (COP ${(sp.capAt.tc * 1000 / sp.pi).toFixed(2)})`, ` · system power ≈ ${(sp.pi / 1000).toFixed(2)} kW (COP ${(sp.capAt.tc * 1000 / sp.pi).toFixed(2)})`) : '')] : null,
     m.mass != null ? [L('น้ำหนัก', 'Mass'), `${m.mass} kg`] : null,
   ].filter(Boolean);
   s.appendChild(el(`<table class="tbl spec">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`));
-  if (m.cap) s.appendChild(el(`<details class="small"><summary>${m.capT ? L('ตารางความเย็นตามอุณหภูมิลมเข้า (ภายนอก 35 °CDB)', 'Capacity vs. entering air (outdoor 35 °CDB)') : L('ตารางความเย็นตามอุณหภูมิลมเข้า (Te: Auto)', 'Capacity vs. entering air (Te: Auto)')}</summary><table class="tbl"><tr><th>°CDB</th><th>TC kW</th><th>SHC kW</th></tr>${capTemps(m).map((T, i) => `<tr><td>${T}</td><td>${m.cap[i][0]}</td><td>${m.cap[i][1]}</td></tr>`).join('')}</table></details>`));
+  if (m.capO) {
+    const O = m.capO, T = capTemps(m), wb = [14, 16, 18, 19, 22, 24];
+    s.appendChild(el(`<details class="small"><summary>${L('ตาราง Capacity TC / SHC kW ตามลมเข้าและอุณหภูมิภายนอก', 'Capacity TC / SHC kW vs. entering air and outdoor temperature')}</summary><div style="overflow-x:auto"><table class="tbl"><tr><th>°CDB/°CWB</th>${O.tout.map(t => `<th>${L('นอก', 'out')} ${t}</th>`).join('')}</tr>${T.map((t, i) => `<tr><td>${t}/${wb[i]}</td>${O.tout.map((_, j) => `<td>${O.tc[i][j]} / ${O.shc[i][j]}</td>`).join('')}</tr>`).join('')}</table></div></details>`));
+  } else if (m.cap) s.appendChild(el(`<details class="small"><summary>${m.capT ? L('ตารางความเย็นตามอุณหภูมิลมเข้า (ภายนอก 35 °CDB)', 'Capacity vs. entering air (outdoor 35 °CDB)') : L('ตารางความเย็นตามอุณหภูมิลมเข้า (Te: Auto)', 'Capacity vs. entering air (Te: Auto)')}</summary><table class="tbl"><tr><th>°CDB</th><th>TC kW</th><th>SHC kW</th></tr>${capTemps(m).map((T, i) => `<tr><td>${T}</td><td>${m.cap[i][0]}</td><td>${m.cap[i][1]}</td></tr>`).join('')}</table></details>`));
   note(s, se.angleNote);
 }
 
