@@ -426,7 +426,7 @@ function renderProps() {
       <div class="row row-block">${L('ทิศทางลมร้อนออกจากเครื่อง', 'Hot-air discharge direction')} ${seg('deflect', o.deflect || 'none', [['none', L('ตรง', 'Straight')], ['up', L('ขึ้น 45°', 'Up 45°')], ['down', L('ลง 45°', 'Down 45°')], ['left', L('ซ้าย 45°', 'Left 45°')], ['right', L('ขวา 45°', 'Right 45°')]])}</div>
       <label class="row">${L('Hood ยื่นจากหน้าพัดลม (ม.)', 'Hood length from fan face (m)')} <input type="number" step="0.1" min="0" max="3" data-k="duct" value="${fmt(o.duct || 0)}"></label>
       <p class="note">${L('ทิศทางลมร้อน = ใบเบี่ยงลมที่ติดกับเครื่อง (ไม่วาดรูปทรง ลูกศรสีส้มแสดงทิศ) · ซ้าย/ขวามองจากด้านหน้าเครื่อง', 'Discharge direction = a deflector fitted to the unit (not drawn; the orange arrow shows the direction) · left/right as seen from the front of the unit')}
-        ${L('· Hood = ท่อสี่เหลี่ยม', '· Hood = a square duct')} ${Math.round(m.fan.s * 1000)} × ${Math.round(m.fan.s * 1000)} ${L('มม. ครอบหน้ากากพัดลม (0 = ไม่มี Hood)', 'mm over the fan grille (0 = no hood)')}</p>` : `
+        ${(m.fan.n || 1) > 1 ? L('· Hood = ท่อสี่เหลี่ยม (กว้าง × สูง)', '· Hood = a rectangular duct (W × H)') : L('· Hood = ท่อสี่เหลี่ยม', '· Hood = a square duct')} ${Math.round(m.fan.s * 1000)} × ${Math.round((m.fan.s + ((m.fan.n || 1) - 1) * (m.fan.pitch || 0)) * 1000)} ${(m.fan.n || 1) > 1 ? L(`มม. ครอบหน้ากากพัดลมทั้ง ${m.fan.n} ใบ (0 = ไม่มี Hood)`, `mm over all ${m.fan.n} fan grilles (0 = no hood)`) : L('มม. ครอบหน้ากากพัดลม (0 = ไม่มี Hood)', 'mm over the fan grille (0 = no hood)')}</p>` : `
       <div class="row">${L('รูปแบบ Hood', 'Hood type')} ${seg('hoodType', o.hoodType || 'straight', [['straight', L('ตรง (เป่าขึ้น)', 'Straight (up)')], ['elbow', L('ท่อโค้ง 90°', '90° elbow')]])}</div>
       <label class="row">${L('ความสูง Hood (ม.)', 'Hood height (m)')} <input type="number" step="0.1" min="0" max="3" data-k="duct" value="${fmt(o.duct || 0)}"></label>
       ${o.hoodType === 'elbow' ? `
@@ -638,7 +638,7 @@ function capChartSvg(capAt, tblTemps, tMax, amb) {
 }
 
 /**
- * ส่วน Combination ratio ของเครื่องที่มีตาราง capacity (VRV 6A / VRV IV S / VRV S Hi) ในแผงคุณสมบัติ
+ * ส่วน Combination ratio ของเครื่องที่มีตาราง capacity (VRV 6A / VRV IV S / VRV S Hi / VRV 7 S) ในแผงคุณสมบัติ
  *   ตัวเลือกปิดอยู่ = ใช้ Combination 100 % (ค่าเริ่มต้น) · เปิดแล้วจึงแสดงช่องกรอก กราฟ และตาราง capacity เทียบอุณหภูมิลมเข้า
  *   ช่วงที่เกินตาราง = Estimate จากเส้นแนวโน้มของตารางรุ่นนั้นเอง (ไม่ได้อ้างอิงจาก Engineering Data)
  */
