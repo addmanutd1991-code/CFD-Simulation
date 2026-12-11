@@ -19,6 +19,7 @@
 import { L } from './i18n.js';
 import { DEFAULT_PERF, unitSize, unitExtent } from './models.js';
 import { gradeFeatures, gradedAxis, uniformAxis } from './grid.js';
+import { syncBands } from './report-rules.js';
 
 export const DEFAULTS = {
   // windProfile: โปรไฟล์ลมตามความสูง (wind.js) · windRefH: ความสูงอ้างอิงของความเร็วลม (ม. เหนือพื้นดิน)
@@ -28,8 +29,9 @@ export const DEFAULTS = {
   // stopMode: 'converge' | 'time' | 'steps' | 'wall' · stopTime (s จำลอง) / stopSteps (รอบ) / stopWall (นาที): 0 = ใช้ค่าแนะนำ
   // stopEarly: หยุดก่อนถ้าลู่เข้าแล้ว · conv: เกณฑ์ลู่เข้า 'strict' | 'standard' | 'fast'
   sim: { cell: 0.1, tMax: 1800, grade: 'auto', stopMode: 'converge', stopTime: 0, stopSteps: 0, stopWall: 0, stopEarly: true, conv: 'standard' },
-  // เกณฑ์สี CDU ตาม T ลมเข้ารายโมดูล (°C) ที่อากาศภายนอก 35 °C: ≤ green เขียว, ≤ red เหลือง, > red แดง
-  bands: { green: 40, red: 46 },
+  // เกณฑ์สี CDU ตาม T ลมเข้ารายโมดูล (°C): ≤ green เขียว, ≤ red เหลือง, > red แดง
+  // auto: ตามอุณหภูมิภายนอก — green = ภายนอก + 5, red = 46 (report-rules.js) · ที่ 35 °C ได้ 40 / 46
+  bands: { green: 40, red: 46, auto: true },
   bc: {
     xmin: { type: 'open', dist: 4 }, xmax: { type: 'open', dist: 4 },
     zmin: { type: 'open', dist: 4 }, zmax: { type: 'open', dist: 4 },
@@ -508,6 +510,7 @@ export function presetScene(key) {
   s.name = b.name;
   Object.assign(s.site, b.site || {});
   s.objects = b.objects;
+  syncBands(s);
   return s;
 }
 
@@ -525,6 +528,9 @@ export function normalizeScene(raw) {
   if (s.sim.grade !== 'uniform') s.sim.grade = 'auto';
   if (raw.bc) s.bc = cloneBC(raw.bc);
   Object.assign(s.bands, raw.bands || {});
+  // ไฟล์รุ่นก่อนไม่มี auto: ค่ามาตรฐาน 40 / 46 ถือว่าตามอุณหภูมิภายนอก ค่าที่แก้เองคงไว้
+  if (raw.bands && raw.bands.auto === undefined) s.bands.auto = s.bands.green === 40 && s.bands.red === 46;
+  s.bands.auto = !!s.bands.auto;
   if (!(s.bands.red > s.bands.green)) s.bands = { ...DEFAULTS.bands };
   for (const f of BC_FACES) {
     if (!BC_TYPES.includes(s.bc[f].type) || (f === 'ymin' && s.bc[f].type === 'open')) s.bc[f].type = DEFAULTS.bc[f].type;
@@ -539,5 +545,6 @@ export function normalizeScene(raw) {
     t.id = id++;
     s.objects.push(t);
   }
+  syncBands(s);
   return s;
 }

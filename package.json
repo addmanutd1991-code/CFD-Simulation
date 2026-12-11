@@ -9,7 +9,8 @@
     "build:wasm": "node tools/build-wasm.mjs",
     "test": "node tools/selftest.mjs",
     "test:indoor": "node tools/indoor-selftest.mjs",
-    "serve": "node tools/serve.mjs"
+    "serve": "node tools/serve.mjs",
+    "test:report": "node tools/report-rules-test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.2"

@@ -388,7 +388,8 @@
               <span class="bands"><i class="chip chip-green"></i>≤<input type="number" id="b-green" step="0.5">
               <i class="chip chip-red"></i>&gt;<input type="number" id="b-red" step="0.5"></span>
             </div>
-            <p class="note" data-en="Green ≤ first threshold · yellow between the two · red &gt; second threshold (defaults 40 / 46 °C at 35 °C ambient)">เขียว ≤ เกณฑ์แรก · เหลือง ระหว่างสองเกณฑ์ · แดง &gt; เกณฑ์ที่สอง (ค่าเริ่มต้น 40 / 46 °C ที่อากาศภายนอก 35 °C)</p>
+            <label class="row"><input type="checkbox" id="b-auto"> <span data-en="Follow ambient (green = ambient + 5 °C, red &gt; 46 °C)">ตามอุณหภูมิภายนอก (เขียว = ภายนอก + 5 °C · แดง &gt; 46 °C)</span></label>
+            <p class="note" data-en="Green ≤ first threshold · yellow between the two · red &gt; second threshold. Following ambient (as in Daikin CFD reports): green ≤ ambient + 5 °C, red &gt; 46 °C — 40 / 46 °C at 35 °C, 45 / 46 °C at 40 °C. Typing a threshold turns this off">เขียว ≤ เกณฑ์แรก · เหลือง ระหว่างสองเกณฑ์ · แดง &gt; เกณฑ์ที่สอง · ตามอุณหภูมิภายนอก (ตามรายงาน CFD ของ Daikin): เขียว ≤ ภายนอก + 5 °C แดง &gt; 46 °C — ที่ 35 °C ได้ 40 / 46 · ที่ 40 °C ได้ 45 / 46 · พิมพ์เกณฑ์เองจะปิดตัวเลือกนี้</p>
             <p class="note" data-en="Suction shading: from ambient (blue) to the red threshold (red). The thresholds also set each unit's status">เฉดด้านดูด: ไล่จากอุณหภูมิภายนอก (น้ำเงิน) ถึงเกณฑ์สีแดง (แดง) · เกณฑ์นี้ใช้จัดสถานะรายเครื่องด้วย</p>
           </div>
         </section>
@@ -939,6 +940,9 @@
     <div class="fm-row fm-logo"><span data-en="Logo (remembered in this browser)">โลโก้ (จำไว้กับเบราว์เซอร์)</span>
       <img id="fm-logo-img" alt="" hidden><label class="ghost mini btn-like"><input type="file" id="fm-logo" accept="image/png,image/jpeg" hidden><span data-en="Choose image…">เลือกรูป…</span></label>
       <button class="ghost mini danger" id="fm-logo-clear" hidden data-en="Remove">ลบ</button></div>
+    <label class="fm-row"><span data-en="A3 board: options per page">A3 board: ทางเลือกต่อหน้า</span>
+      <select id="fm-perpage"><option value="1" data-en="1 (one sheet each)">1 (ชีตละทางเลือก)</option><option value="2" data-en="2 (side by side, e.g. Op.1 no hood | Op.2 hood)">2 (เทียบซ้าย-ขวา เช่น Op.1 ไม่มี Hood | Op.2 ติด Hood)</option></select></label>
+    <label class="fm-row"><input type="checkbox" id="fm-auto" checked> <span data-en="Automatic Remark per option (louver &gt; 70%, hood, relocate) and mark the clearly worse option “*** ไม่แนะนำ”">Remark อัตโนมัติรายทางเลือก (ระแนง &gt; 70% · ติด Hood · ย้ายตำแหน่ง) และติดป้าย “*** ไม่แนะนำ” ให้ทางเลือกที่แย่กว่าชัดเจน</span></label>
     <label class="fm-row"><input type="checkbox" id="fm-pressure"> <span data-en="Add a pressure section image (like Form04)">เพิ่มภาพหน้าตัดความดัน (แบบ Form04)</span></label>
     <label class="fm-notes"><span data-en="Remark / conclusion for this job">Remark / ข้อสรุปของงานนี้</span><textarea id="fm-notes" rows="4"></textarea></label>
     <p class="note" data-en="Images: top view and side section of temperature, 3D, and suction faces are captured automatically for every wind case (batch runs capture them as each case finishes). Suction table: K and °C (°C = K − 273.15 as a formula), coloured by the return-air criteria.">ภาพ: อุณหภูมิมุมบน หน้าตัดด้านข้าง 3D และหน้าคอยล์ดูดลม ถ่ายอัตโนมัติทุกสภาพลม (Batch ถ่ายตอนแต่ละ case เสร็จ) · ตาราง Suction Temp.: K และ °C (°C = K − 273.15 เป็นสูตร) ระบายสีตามเกณฑ์อุณหภูมิลมกลับ</p>
