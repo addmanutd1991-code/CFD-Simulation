@@ -16,6 +16,7 @@ import { WIND_PROFILES, windParams, windFactorFn } from './wind.js';
 import { parseDXF, guessUnits, simplifyCollinear, rectOf } from './dxf.js';
 import { BATCH_KINDS, KIND_INFO, MAX_CASES, WIND4, CALM, buildCases, validateVars, parseValues, dirName } from './batch.js';
 import { buildFormReport } from './form-report.js';
+import { syncBands, windFacing, FACING_TEXT, optionAdvice, notRecommended, LOUVER_RECOMMENDED } from './report-rules.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -131,6 +132,7 @@ function edit(fn, geom = true, force = false) {
   if (geom && !force && blockIfLocked()) return;
   pushUndo();
   fn();
+  syncBands(scene);   // เกณฑ์สีตามอุณหภูมิภายนอก (ถ้าเปิด auto)
   afterChange(geom);
 }
 
@@ -477,7 +479,7 @@ function renderProps() {
       <label class="row">${L('ช่องว่างใต้ผนัง (ม.)', 'Gap under wall (m)')} <input type="number" step="0.1" min="0" max="5" data-k="gap" value="${fmt(o.gap || 0)}"></label>
       <label class="row">${L('พื้นที่เปิด louver', 'Louver open area')} <span class="mono val">${o.louver > 0 ? o.louver + '%' : L('ทึบ', 'solid')}</span></label>
       <input type="range" min="0" max="95" step="5" data-k="louver" value="${o.louver}">
-      <p class="note">${L('0% = ผนังทึบ · louver ทั่วไปมีพื้นที่เปิด 40–60% · พิมพ์ความยาว/มุมได้โดยตรง หรือลากปุ่มกลมที่ปลายผนัง', '0% = solid wall · typical louvers are 40–60% open · type the length/angle directly, or drag the round handles at the wall ends')}
+      <p class="note">${L('0% = ผนังทึบ · ระแนงในงานจริง 54–75% — แนะนำ Free area มากกว่า 70% · พิมพ์ความยาว/มุมได้โดยตรง หรือลากปุ่มกลมที่ปลายผนัง', '0% = solid wall · louvers on real projects are 54–75% open — more than 70% free area is recommended · type the length/angle directly, or drag the round handles at the wall ends')}
         ${L('· มุม 0° = ไปทางตะวันออก (+x), 90° = ไปทางใต้ (+z)', '· angle 0° = towards east (+x), 90° = towards south (+z)')}</p>`;
   } else if (o.type === 'slab') {
     html += `
@@ -716,6 +718,7 @@ function renderSettings() {
   $('#cond').textContent = L(`อากาศ ${scene.site.ambient} °C · ${scene.site.windSpeed > 0 ? `ลม ${scene.site.windSpeed} m/s` : 'ไม่มีลม'}`, `Ambient ${scene.site.ambient} °C · ${scene.site.windSpeed > 0 ? `wind ${scene.site.windSpeed} m/s` : 'no wind'}`);
   $('#b-green').value = scene.bands.green;
   $('#b-red').value = scene.bands.red;
+  $('#b-auto').checked = !!scene.bands.auto;
   for (const f of BC_FACES) {
     const row = $(`[data-bc="${f}"]`);
     $('select', row).value = scene.bc[f].type;
@@ -752,7 +755,7 @@ function bindBands() {
   for (const [id, k] of [['#b-green', 'green'], ['#b-red', 'red']]) {
     $(id).addEventListener('change', (e) => {
       const v = parseFloat(e.target.value);
-      const nb = { ...scene.bands, [k]: v };
+      const nb = { ...scene.bands, [k]: v, auto: false };
       if (!isFinite(v) || !(nb.red > nb.green)) { toast(L('เกณฑ์สีแดงต้องมากกว่าเกณฑ์สีเขียว', 'The red threshold must be higher than the green one')); renderSettings(); return; }
       pushUndo();
       scene.bands = nb;
@@ -760,8 +763,20 @@ function bindBands() {
       viewer.refreshCduColors();
       updateBandLegend();
       renderResults();
+      renderSettings();
     });
   }
+  // ตามอุณหภูมิภายนอก: เขียว ≤ ภายนอก + 5 °C · แดง > 46 °C (แนวปฏิบัติในรายงาน CFD ของ Daikin)
+  $('#b-auto').addEventListener('change', (e) => {
+    pushUndo();
+    scene.bands.auto = e.target.checked;
+    syncBands(scene);
+    saveAutosave();
+    viewer.refreshCduColors();
+    updateBandLegend();
+    renderResults();
+    renderSettings();
+  });
 }
 
 /** แผงโปรไฟล์ลม: ซ่อนช่องความสูงเมื่อเป็นลมสม่ำเสมอ และแสดงความเร็วที่ระดับต่าง ๆ ในโดเมน */
@@ -1113,10 +1128,11 @@ const BAND_TEXT = () => ({
 });
 
 /** เกณฑ์อุณหภูมิลมกลับ (HTML) — ใช้ทั้งในหน้าผลและรายงาน */
-function bandCriteriaHTML() {
+function bandCriteriaHTML(amb = scene.site.ambient) {
   const b = scene.bands;
+  const rise = Math.round((b.green - amb) * 10) / 10;
   return `<ul class="criteria">
-    <li><i class="chip chip-green"></i>${L(`อุณหภูมิลมกลับที่ไม่เกิน ${b.green} องศาเซลเซียส คอยล์ร้อนสามารถระบายความร้อนได้ เป็นอุณหภูมิลมกลับที่ Daikin แนะนำ`, `Return-air temperature up to ${b.green} °C: the condensing unit rejects heat normally. This is the return-air temperature Daikin recommends.`)}</li>
+    <li><i class="chip chip-green"></i>${L(`อุณหภูมิลมกลับที่ไม่เกิน ${b.green} องศาเซลเซียส คอยล์ร้อนสามารถระบายความร้อนได้ เป็นอุณหภูมิลมกลับที่ Daikin แนะนำ${rise > 0 ? ` (อุณหภูมิลมด้านดูดของคอยล์ร้อนสูงกว่าอุณหภูมิภายนอกไม่เกิน ${rise} องศาเซลเซียส ในกรณีนี้อ้างอิงที่อุณหภูมิภายนอก ${amb} องศาเซลเซียส)` : ''}`, `Return-air temperature up to ${b.green} °C: the condensing unit rejects heat normally. This is the return-air temperature Daikin recommends${rise > 0 ? ` (suction air no more than ${rise} °C above the ${amb} °C ambient)` : ''}.`)}</li>
     <li><i class="chip chip-yellow"></i>${L(`อุณหภูมิลมกลับที่อยู่ระหว่าง ${b.green}–${b.red} องศาเซลเซียส คอยล์ร้อนสามารถทำงานได้ แต่ประสิทธิภาพการทำงานของเครื่องปรับอากาศจะลดลง`, `Return-air temperature between ${b.green}–${b.red} °C: the condensing unit still operates, but the air conditioner loses efficiency.`)}</li>
     <li><i class="chip chip-red"></i>${L(`อุณหภูมิลมกลับที่เกิน ${b.red} องศาเซลเซียส คอยล์ร้อนไม่สามารถระบายความร้อนได้ ควรปรับเปลี่ยนลักษณะการวางคอยล์ร้อน`, `Return-air temperature above ${b.red} °C: the condensing unit cannot reject heat. The layout should be changed.`)}</li>
   </ul>`;
@@ -1350,8 +1366,8 @@ function renderAdvice(units) {
     if (frontUnit) {
       if ((!o.deflect || o.deflect === 'none') && (tall.length || u.Cin > 0.1)) tips.push(L('ติดใบเบี่ยงลม: ตั้งทิศทางลมร้อนเบี่ยง 45° ขึ้นหรือไปทางที่โล่ง ให้ลมร้อนพ้นผนัง/เครื่องข้างเคียง', 'Fit a deflector: aim the discharge 45° upward or towards open space so the hot air clears walls and neighbouring units'));
     } else if (!(o.duct > 0) && (tall.length || u.Cin > 0.1)) tips.push(L(`ติด Hood ให้ปากลมสูงกว่า${tall.length ? 'ผนังรอบข้าง' : 'เดิม'} ≥ 0.5–1 ม. — ใต้หลังคา/ชายคาใช้ Hood ท่อโค้ง 90° ยื่นออกทางด้านที่โล่ง`, `Fit a hood so the outlet is ≥ 0.5–1 m higher than ${tall.length ? 'the surrounding walls' : 'it is now'} — under a roof/eave use a 90° elbow hood towards the open side`));
-    const lowLouver = near.filter(w => w.louver > 0 && w.louver < 60);
-    if (lowLouver.length) tips.push(L(`เพิ่มพื้นที่เปิดของ ${lowLouver.map(w => esc(w.name)).join(', ')} (ตอนนี้ ${lowLouver.map(w => w.louver + '%').join(', ')})`, `Increase the open area of ${lowLouver.map(w => esc(w.name)).join(', ')} (now ${lowLouver.map(w => w.louver + '%').join(', ')})`));
+    const lowLouver = near.filter(w => w.louver > 0 && w.louver < LOUVER_RECOMMENDED);
+    if (lowLouver.length) tips.push(L(`เพิ่มพื้นที่เปิดของ ${lowLouver.map(w => esc(w.name)).join(', ')} ให้มากกว่า ${LOUVER_RECOMMENDED}% (ตอนนี้ ${lowLouver.map(w => w.louver + '%').join(', ')})`, `Increase the open area of ${lowLouver.map(w => esc(w.name)).join(', ')} to more than ${LOUVER_RECOMMENDED}% (now ${lowLouver.map(w => w.louver + '%').join(', ')})`));
     const solidNear = near.filter(w => !(w.louver > 0));
     if (solidNear.length) tips.push(L(`ผนังทึบใกล้เครื่อง (${solidNear.map(w => esc(w.name)).join(', ')}) — เปลี่ยนเป็น louver หรือเว้นระยะมากขึ้น`, `Solid wall near the unit (${solidNear.map(w => esc(w.name)).join(', ')}) — change it to a louver or increase the clearance`));
     if (u.blockedPct > 20) tips.push(L(`หน้าคอยล์ถูกบัง ${u.blockedPct.toFixed(0)}% — เพิ่มระยะจากผนัง/เครื่องข้างเคียง`, `Coil face ${u.blockedPct.toFixed(0)}% blocked — increase the distance from walls/neighbouring units`));
@@ -2513,13 +2529,20 @@ function conditionLines(sc) {
   return lines;
 }
 
-/** ข้อความสภาพลมของผลหนึ่งชุด */
-function condTexts(site, windDir) {
+/** ข้อความสภาพลมของผลหนึ่งชุด — บอกด้านที่ลมปะทะเทียบหน้าระแนง/อาคาร (ปะทะด้านหน้า / ด้านข้าง) แบบรายงานจริง */
+function condTexts(site, windDir, sc = scene) {
   const calm = !(site.windSpeed > 0) || windDir === CALM;
   if (calm) return { label: L('ลม 0.0 m/s (ไม่มีลม)', 'Wind 0.0 m/s (no wind)'), head: 'No Wind' };
   const v = Number(site.windSpeed).toFixed(1), ab = dirName(site.windDir, true);
-  return { label: L(`ลม ${v} m/s พัดมาจากทิศ ${ab}`, `Wind ${v} m/s from ${ab}`), head: `Wind velocity ${v} m/s (${L(`ลมพัดมาจากทิศ${dirName(site.windDir).replace(/^ลมจากทิศ/, '').replace(/^Wind from /, '')}`, `from ${dirName(site.windDir).replace(/^Wind from /, '')}`)})` };
+  const f = windFacing(sc, site.windDir, site.windSpeed), ft = f ? FACING_TEXT()[f] : '';
+  return {
+    label: f ? L(`ลม ${v} m/s ${ft} (จาก ${ab})`, `Wind ${v} m/s ${ft} (from ${ab})`) : L(`ลม ${v} m/s พัดมาจากทิศ ${ab}`, `Wind ${v} m/s from ${ab}`),
+    head: `Wind velocity ${v} m/s (${f ? `${ft} · ` : ''}${L(`ลมพัดมาจากทิศ${dirName(site.windDir).replace(/^ลมจากทิศ/, '').replace(/^Wind from /, '')}`, `from ${dirName(site.windDir).replace(/^Wind from /, '')}`)})`,
+  };
 }
+
+/** Remark อัตโนมัติของทางเลือก (report-rules.js) — conds = [[{name, Tin}]] */
+const autoRemark = (sc, conds) => optionAdvice(sc, conds, scene.bands);
 
 const unitRows = units => units.map(u => ({ name: u.name, Tin: u.Tin, band: unitBand(u) }));
 
@@ -2557,8 +2580,15 @@ function renderFormPop(hasBatch, hasRun) {
   $('#fm-logo-img').hidden = !m.logo;
   if (m.logo) $('#fm-logo-img').src = m.logo.url;
   $('#fm-logo-clear').hidden = !m.logo;
-  const adv = [...$$('#advice li')].map(li => li.textContent.trim()).filter(t => t && !/กด คำนวณ|Press Run/.test(t));
-  $('#fm-notes').value = $('#fm-src-run').checked ? adv.join('\n') : '';
+  $('#fm-perpage').value = String(m.perPage || 1);
+  $('#fm-auto').checked = m.autoRemark !== false;
+  fillFormNotes();
+}
+
+/** Remark ของงาน: ผลปัจจุบัน = ข้อแนะนำอัตโนมัติ (แก้ได้) · Batch = เว้นว่าง (Remark อัตโนมัติอยู่ใต้ตารางของแต่ละทางเลือก) */
+function fillFormNotes() {
+  const us = $('#fm-src-run').checked && unitsNow();
+  $('#fm-notes').value = us && $('#fm-auto').checked ? autoRemark(scene, [us]).lines.join('\n') : '';
 }
 
 async function exportFormReport() {
@@ -2567,6 +2597,8 @@ async function exportFormReport() {
   for (const k of ['simBy', 'soldBy', 'company', 'division']) m[k] = $(`#fm-${k}`).value.trim();
   m.rev = $('#fm-rev').value.trim();
   m.pressure = $('#fm-pressure').checked;
+  m.perPage = Number($('#fm-perpage').value) || 1;
+  m.autoRemark = $('#fm-auto').checked;
   saveFormMeta();
   const fromBatch = $('#fm-src-batch').checked;
   const project = $('#fm-project').value.trim() || scene.name;
@@ -2581,16 +2613,22 @@ async function exportFormReport() {
     if (fromBatch) {
       const ok = batch.results.filter(r => r.ok);
       const groups = [...new Set(ok.map(r => r.group))];
+      const advs = [];
       groups.forEach((g, gi) => {
         const rs = ok.filter(r => r.group === g);
         const sc = normalizeScene(JSON.parse(rs[0].sceneJSON));
         const title = `OPTION ${gi + 1}${g ? ` — ${g}` : ''}`;
+        const adv = autoRemark(sc, rs.map(r => r.snap.units));
+        advs.push(adv);
         options.push({
           title, zone: zone ? `${zone}${groups.length > 1 ? ` — Option ${gi + 1}` : ''}` : title, sheetName: `Option ${gi + 1}`,
           lines: conditionLines(sc), model: batch.model.get(g) || {},
-          conds: rs.map(r => ({ ...condTexts(r.snap.site, r.windDir), shots: r.named || {}, units: unitRows(r.snap.units) })),
+          notes: m.autoRemark ? adv.lines.join('\n') : '',
+          conds: rs.map(r => ({ ...condTexts(r.snap.site, r.windDir, sc), shots: r.named || {}, units: unitRows(r.snap.units) })),
         });
       });
+      // ทางเลือกที่แย่กว่าอย่างชัดเจน → "*** ไม่แนะนำ"
+      if (m.autoRemark) notRecommended(advs).forEach((x, i) => { options[i].notRecommended = x; });
     } else {
       const model = await captureModelShots();
       const shots = await captureResultShots();
@@ -2598,8 +2636,9 @@ async function exportFormReport() {
       options.push({ title, zone: title, sheetName: zone || 'Option 1', lines: conditionLines(scene), model, conds: [{ ...condTexts(scene.site, scene.site.windSpeed > 0 ? scene.site.windDir : CALM), shots, units: unitRows(unitsNow()) }] });
     }
     const job = {
-      meta: { project, date: $('#fm-date').value.trim() || todayTH(), rev: m.rev, simBy: m.simBy, soldBy: m.soldBy, company: m.company, division: m.division, logo: m.logo, pressure: m.pressure, notes: $('#fm-notes').value.trim(), criteria, remark },
-      options,
+      meta: { project, zone, date: $('#fm-date').value.trim() || todayTH(), rev: m.rev, simBy: m.simBy, soldBy: m.soldBy, company: m.company, division: m.division, logo: m.logo, pressure: m.pressure, notes: $('#fm-notes').value.trim(), criteria, remark },
+      options, perPage: m.perPage,
+      pageName: (os, i) => `Option ${os.map(o => o.sheetName.replace(/^Option /, '')).join('+')}`.slice(0, 31) || `Page ${i + 1}`,
     };
     const wb = buildFormReport(job, m.style);
     download(`${safeName(project)}${m.rev ? `-${safeName(m.rev)}` : ''}-CFD-${m.style === 'a4' ? 'Report-A4' : 'Board-A3'}.xlsx`, wb.toBlob(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -2636,10 +2675,8 @@ function bindFormPop() {
     rd.readAsDataURL(f);
   });
   $('#fm-logo-clear').addEventListener('click', () => { formMeta.logo = null; saveFormMeta(); $('#fm-logo-img').hidden = true; $('#fm-logo-clear').hidden = true; });
-  $$('input[name="fm-src"]').forEach(el => el.addEventListener('change', () => {
-    const adv = [...$$('#advice li')].map(li => li.textContent.trim()).filter(t => t && !/กด คำนวณ|Press Run/.test(t));
-    $('#fm-notes').value = $('#fm-src-run').checked ? adv.join('\n') : '';
-  }));
+  $$('input[name="fm-src"]').forEach(el => el.addEventListener('change', fillFormNotes));
+  $('#fm-auto').addEventListener('change', fillFormNotes);
 }
 
 function download(name, data, type) {
